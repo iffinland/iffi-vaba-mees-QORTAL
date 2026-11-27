@@ -1,3 +1,4 @@
+import { loadThumbnailImage } from '../utils/thumbnailImage';
 import { publishRichText } from './richTextAttachmentService';
 import {
   createShortId,
@@ -17,22 +18,6 @@ const THUMBNAIL_CANVAS_MAX_SIZE = 1280;
 const MAX_QDN_METADATA_TITLE_LENGTH = 80;
 const MAX_QDN_METADATA_DESCRIPTION_LENGTH = 240;
 
-const loadImageFile = (file) =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Thumbnail image could not be processed.'));
-    };
-    image.src = url;
-  });
-
 const getBase64ByteSize = (base64) => {
   const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
   return Math.floor((base64.length * 3) / 4) - padding;
@@ -47,7 +32,7 @@ const renderThumbnailBase64 = async (file) => {
     throw new Error('Thumbnail image is too large. Maximum upload size is 5 MB.');
   }
 
-  const image = await loadImageFile(file);
+  const image = await loadThumbnailImage(file);
   const ratio = Math.min(1, THUMBNAIL_CANVAS_MAX_SIZE / Math.max(image.width, image.height));
   let width = Math.max(1, Math.round(image.width * ratio));
   let height = Math.max(1, Math.round(image.height * ratio));
@@ -67,7 +52,7 @@ const renderThumbnailBase64 = async (file) => {
       const dataUrl = canvas.toDataURL('image/jpeg', quality);
       const base64 = dataUrl.split(',')[1] || '';
 
-      if (getBase64ByteSize(base64) <= MAX_QDN_THUMBNAIL_BYTES) {
+      if (base64 && getBase64ByteSize(base64) <= MAX_QDN_THUMBNAIL_BYTES) {
         return base64;
       }
     }
