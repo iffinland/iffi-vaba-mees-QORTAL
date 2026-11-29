@@ -1,3 +1,4 @@
+import { validateCoverFile } from '../../utils/thumbnailImage';
 import { useEffect, useMemo, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
 import RichTextEditor from '../common/RichTextEditor';
@@ -78,6 +79,7 @@ function BlogPublishModal({
     }
 
     try {
+      if (form.coverFile) validateCoverFile(form.coverFile);
       await onPublish({
         ...form,
         category: form.newCategory.trim() || form.category,

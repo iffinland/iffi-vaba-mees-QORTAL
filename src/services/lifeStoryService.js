@@ -1,3 +1,4 @@
+import { renderCoverBase64 } from '../utils/thumbnailImage';
 import { publishRichText } from './richTextAttachmentService';
 import {
   createShortId,
@@ -15,9 +16,6 @@ export const LIFE_STORY_PREFIX = 'ivm_ls_';
 const LIFE_STORY_SERVICE = 'DOCUMENT';
 const COVER_SERVICE = 'THUMBNAIL';
 const MAX_QDN_IDENTIFIER_LENGTH = 60;
-const MAX_COVER_UPLOAD_BYTES = 5 * 1024 * 1024;
-const MAX_QDN_COVER_BYTES = 500000;
-const COVER_CANVAS_MAX_SIZE = 1600;
 
 const MONTH_NAMES = [
   '',
@@ -34,68 +32,6 @@ const MONTH_NAMES = [
   'November',
   'December',
 ];
-
-const loadImageFile = (file) =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Cover image could not be processed.'));
-    };
-    image.src = url;
-  });
-
-const getBase64ByteSize = (base64) => {
-  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return Math.floor((base64.length * 3) / 4) - padding;
-};
-
-const renderCoverBase64 = async (file) => {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Cover must be an image file.');
-  }
-
-  if (file.size > MAX_COVER_UPLOAD_BYTES) {
-    throw new Error('Cover image is too large. Maximum upload size is 5 MB.');
-  }
-
-  const image = await loadImageFile(file);
-  const ratio = Math.min(1, COVER_CANVAS_MAX_SIZE / Math.max(image.width, image.height));
-  let width = Math.max(1, Math.round(image.width * ratio));
-  let height = Math.max(1, Math.round(image.height * ratio));
-
-  for (let scaleAttempt = 0; scaleAttempt < 5; scaleAttempt += 1) {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Cover image processing is not available.');
-    }
-
-    context.drawImage(image, 0, 0, width, height);
-
-    for (const quality of [0.9, 0.8, 0.7, 0.6, 0.5]) {
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      const base64 = dataUrl.split(',')[1] || '';
-
-      if (getBase64ByteSize(base64) <= MAX_QDN_COVER_BYTES) {
-        return base64;
-      }
-    }
-
-    width = Math.max(1, Math.round(width * 0.82));
-    height = Math.max(1, Math.round(height * 0.82));
-  }
-
-  throw new Error('Cover image could not be optimized for QDN.');
-};
 
 const toPlainText = (html = '') =>
   String(html)
@@ -238,7 +174,7 @@ const fetchEntryFromSummary = async (summary) => {
   });
 
   const entry = sanitizeLifeStoryPayload(resource ?? {}, summary);
-  if (!entry?.coverResource || entry.coverUrl) {
+  if (!entry?.coverResource) {
     return entry;
   }
 
@@ -318,7 +254,7 @@ const publishCover = async ({ file, identifier, authorName, title }) => {
     };
   }
 
-  const data64 = await renderCoverBase64(file);
+  const data64 = await renderCoverBase64(file, 1600);
   const response = await requestQortal({
     action: 'PUBLISH_QDN_RESOURCE',
     name: authorName,
@@ -391,7 +327,7 @@ export const publishLifeStoryEntry = async ({ form, authorName, authorAddress })
     name: authorName,
     service: LIFE_STORY_SERVICE,
     identifier,
-    data64: encodeObjectToBase64(payload),
+    data64: encodeObjectToBase64({ ...payload, coverUrl: payload.coverResource ? '' : payload.coverUrl }),
     encoding: 'base64',
     title: toQdnText(payload.title, 80) || 'Untitled life story entry',
     description: toQdnText(payload.excerpt || payload.contentText, 240) || 'Life story entry',
@@ -445,7 +381,7 @@ export const updateLifeStoryEntry = async ({ entry, form, authorName }) => {
     name: authorName,
     service: LIFE_STORY_SERVICE,
     identifier: updatedEntry.identifier,
-    data64: encodeObjectToBase64(updatedEntry),
+    data64: encodeObjectToBase64({ ...updatedEntry, coverUrl: updatedEntry.coverResource ? '' : updatedEntry.coverUrl }),
     encoding: 'base64',
     title: toQdnText(updatedEntry.title, 80) || 'Untitled life story entry',
     description:

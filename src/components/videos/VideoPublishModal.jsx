@@ -1,3 +1,4 @@
+import { validateCoverFile } from '../../utils/thumbnailImage';
 import { useEffect, useMemo, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
 import RichTextEditor from '../common/RichTextEditor';
@@ -72,6 +73,7 @@ function VideoPublishModal({
     setError('');
 
     try {
+      if (form.thumbnailFile) validateCoverFile(form.thumbnailFile);
       await onPublish({
         ...form,
         playlist: form.newPlaylist.trim() || form.playlist,

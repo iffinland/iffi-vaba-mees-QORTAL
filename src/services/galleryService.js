@@ -1,3 +1,4 @@
+import { renderCoverBase64 } from '../utils/thumbnailImage';
 import { publishRichText } from './richTextAttachmentService';
 import {
   createShortId,
@@ -16,36 +17,12 @@ const GALLERY_SERVICE = 'DOCUMENT';
 const IMAGE_SERVICE = 'IMAGE';
 const THUMBNAIL_SERVICE = 'THUMBNAIL';
 const PAGE_SIZE_SCAN = 50;
-const MAX_GALLERY_THUMBNAIL_UPLOAD_BYTES = 5 * 1024 * 1024;
-const MAX_QDN_THUMBNAIL_BYTES = 500000;
-const THUMBNAIL_CANVAS_MAX_SIZE = 1280;
 
 const toPlainText = (html = '') =>
   String(html)
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-
-const loadImageFile = (file) =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Image could not be processed.'));
-    };
-    image.src = url;
-  });
-
-const getBase64ByteSize = (base64) => {
-  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return Math.floor((base64.length * 3) / 4) - padding;
-};
 
 // Send image bytes directly, avoiding the host's multipart chunk-upload path.
 const readImageBase64 = (file) =>
@@ -64,47 +41,6 @@ const readImageBase64 = (file) =>
     reader.onabort = () => reject(new Error('Image file reading was cancelled.'));
     reader.readAsDataURL(file);
   });
-
-const renderThumbnailBase64 = async (file) => {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Thumbnail must be an image file.');
-  }
-
-  if (file.size > MAX_GALLERY_THUMBNAIL_UPLOAD_BYTES) {
-    throw new Error('Thumbnail image is too large. Maximum upload size is 5 MB.');
-  }
-
-  const image = await loadImageFile(file);
-  const ratio = Math.min(1, THUMBNAIL_CANVAS_MAX_SIZE / Math.max(image.width, image.height));
-  let width = Math.max(1, Math.round(image.width * ratio));
-  let height = Math.max(1, Math.round(image.height * ratio));
-
-  for (let scaleAttempt = 0; scaleAttempt < 5; scaleAttempt += 1) {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Image processing is not available.');
-    }
-
-    context.drawImage(image, 0, 0, width, height);
-
-    for (const quality of [0.9, 0.8, 0.7, 0.6, 0.5]) {
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      const base64 = dataUrl.split(',')[1] || '';
-
-      if (getBase64ByteSize(base64) <= MAX_QDN_THUMBNAIL_BYTES) {
-        return base64;
-      }
-    }
-
-    width = Math.max(1, Math.round(width * 0.82));
-    height = Math.max(1, Math.round(height * 0.82));
-  }
-
-  throw new Error('Image could not be optimized for QDN thumbnail publishing.');
-};
 
 const buildGalleryIdentifier = ({ title, authorName }) => {
   const base =
@@ -183,7 +119,7 @@ const sanitizeGalleryPayload = (payload = {}, summary = {}) => {
 const publishThumbnail = async ({ file, identifier, authorName, title }) => {
   if (!file) return null;
 
-  const data64 = await renderThumbnailBase64(file);
+  const data64 = await renderCoverBase64(file, 1280);
   const response = await requestQortal({
     action: 'PUBLISH_QDN_RESOURCE',
     name: authorName,
@@ -191,8 +127,8 @@ const publishThumbnail = async ({ file, identifier, authorName, title }) => {
     identifier,
     data64,
     encoding: 'base64',
-    title: title || 'Gallery thumbnail',
-    description: `Thumbnail for ${title || 'gallery image'}`.slice(0, 4000),
+    title: (title || 'Gallery thumbnail').slice(0, 80),
+    description: `Thumbnail for ${title || 'gallery image'}`.slice(0, 240),
   });
 
   return {
@@ -218,8 +154,8 @@ const publishImage = async ({ file, index, authorName, title }) => {
     data64,
     encoding: 'base64',
     filename: file.name || `${imageId}.jpg`,
-    title: title || 'Gallery image',
-    description: `Image for ${title || 'gallery'}`.slice(0, 4000),
+    title: (title || 'Gallery image').slice(0, 80),
+    description: `Image for ${title || 'gallery'}`.slice(0, 240),
   });
 
   const imageResource = {
@@ -266,8 +202,8 @@ const publishGalleryMetadata = async ({ gallery, authorName }) => {
     identifier: gallery.identifier,
     data64: encodeObjectToBase64(metadata),
     encoding: 'base64',
-    title: gallery.title || 'Untitled gallery',
-    description: gallery.descriptionText.slice(0, 4000),
+    title: (gallery.title || 'Untitled gallery').slice(0, 80),
+    description: gallery.descriptionText.slice(0, 240),
   });
 };
 
