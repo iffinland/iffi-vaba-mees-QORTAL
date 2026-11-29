@@ -1,3 +1,4 @@
+import { renderCoverBase64 } from '../utils/thumbnailImage';
 import { publishRichText } from './richTextAttachmentService';
 import {
   createShortId,
@@ -11,73 +12,8 @@ export const VIDEO_METADATA_PREFIX = 'iffivabamees_video_';
 const VIDEO_SERVICE = 'DOCUMENT';
 const THUMBNAIL_SERVICE = 'THUMBNAIL';
 const MAX_QDN_IDENTIFIER_LENGTH = 60;
-const MAX_THUMBNAIL_UPLOAD_BYTES = 5 * 1024 * 1024;
-const MAX_QDN_THUMBNAIL_BYTES = 500000;
-const THUMBNAIL_CANVAS_MAX_SIZE = 1280;
 const MAX_QDN_METADATA_TITLE_LENGTH = 80;
 const MAX_QDN_METADATA_DESCRIPTION_LENGTH = 240;
-
-const loadImageFile = (file) =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Thumbnail image could not be processed.'));
-    };
-    image.src = url;
-  });
-
-const getBase64ByteSize = (base64) => {
-  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return Math.floor((base64.length * 3) / 4) - padding;
-};
-
-const renderThumbnailBase64 = async (file) => {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Thumbnail must be an image file.');
-  }
-
-  if (file.size > MAX_THUMBNAIL_UPLOAD_BYTES) {
-    throw new Error('Thumbnail image is too large. Maximum upload size is 5 MB.');
-  }
-
-  const image = await loadImageFile(file);
-  const ratio = Math.min(1, THUMBNAIL_CANVAS_MAX_SIZE / Math.max(image.width, image.height));
-  let width = Math.max(1, Math.round(image.width * ratio));
-  let height = Math.max(1, Math.round(image.height * ratio));
-
-  for (let scaleAttempt = 0; scaleAttempt < 5; scaleAttempt += 1) {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Thumbnail image processing is not available.');
-    }
-
-    context.drawImage(image, 0, 0, width, height);
-
-    for (const quality of [0.9, 0.8, 0.7, 0.6, 0.5]) {
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      const base64 = dataUrl.split(',')[1] || '';
-
-      if (getBase64ByteSize(base64) <= MAX_QDN_THUMBNAIL_BYTES) {
-        return base64;
-      }
-    }
-
-    width = Math.max(1, Math.round(width * 0.82));
-    height = Math.max(1, Math.round(height * 0.82));
-  }
-
-  throw new Error('Thumbnail image could not be optimized for QDN. Try a smaller image.');
-};
 
 const normalizeDate = (value) => {
   if (!value) return '';
@@ -216,7 +152,7 @@ const fetchVideoFromSummary = async (summary) => {
   });
 
   const video = sanitizeVideoPayload(resource ?? {}, summary);
-  if (!video?.qdnThumbnail || video.thumbnailUrl) {
+  if (!video?.qdnThumbnail) {
     return video;
   }
 
@@ -375,7 +311,7 @@ const publishVideoThumbnail = async ({ file, identifier, authorName, title }) =>
     };
   }
 
-  const data64 = await renderThumbnailBase64(file);
+  const data64 = await renderCoverBase64(file, 1280);
 
   const thumbnailResponse = await requestQortal({
     action: 'PUBLISH_QDN_RESOURCE',
@@ -466,7 +402,7 @@ export const publishVideo = async ({ form, authorName, authorAddress }) => {
     name: authorName,
     service: VIDEO_SERVICE,
     identifier,
-    data64: encodeObjectToBase64(payload),
+    data64: encodeObjectToBase64({ ...payload, thumbnailUrl: payload.qdnThumbnail ? '' : payload.thumbnailUrl }),
     encoding: 'base64',
     title: toQdnTitle(payload.title, 'Untitled video'),
     description: toQdnDescription(payload.descriptionText, 'Video metadata'),
@@ -538,7 +474,7 @@ export const updateVideo = async ({ video, form, authorName }) => {
     name: authorName,
     service: VIDEO_SERVICE,
     identifier: updatedVideo.identifier,
-    data64: encodeObjectToBase64(updatedVideo),
+    data64: encodeObjectToBase64({ ...updatedVideo, thumbnailUrl: updatedVideo.qdnThumbnail ? '' : updatedVideo.thumbnailUrl }),
     encoding: 'base64',
     title: toQdnTitle(updatedVideo.title, 'Untitled video'),
     description: toQdnDescription(updatedVideo.descriptionText, 'Video metadata'),
@@ -561,7 +497,7 @@ export const updateVideoDescription = async ({ video, descriptionHtml, attachmen
     name: authorName,
     service: VIDEO_SERVICE,
     identifier: updatedVideo.identifier,
-    data64: encodeObjectToBase64(updatedVideo),
+    data64: encodeObjectToBase64({ ...updatedVideo, thumbnailUrl: updatedVideo.qdnThumbnail ? '' : updatedVideo.thumbnailUrl }),
     encoding: 'base64',
     title: toQdnTitle(updatedVideo.title, 'Untitled video'),
     description: toQdnDescription(updatedVideo.descriptionText, 'Video metadata'),

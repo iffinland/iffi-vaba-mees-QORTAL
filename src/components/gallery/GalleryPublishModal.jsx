@@ -1,3 +1,4 @@
+import { validateCoverFile } from '../../utils/thumbnailImage';
 import { useEffect, useMemo, useState } from 'react';
 import { FaArrowDown, FaArrowUp, FaTimes, FaTrash } from 'react-icons/fa';
 import RichTextEditor from '../common/RichTextEditor';
@@ -127,6 +128,7 @@ function GalleryPublishModal({
     setError('');
 
     try {
+      if (form.coverFile) validateCoverFile(form.coverFile);
       await onPublish(form);
       form.images.forEach((image) => URL.revokeObjectURL(image.previewUrl));
       setForm(initialForm);

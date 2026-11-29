@@ -1,3 +1,4 @@
+import { renderCoverBase64 } from '../utils/thumbnailImage';
 import { publishRichText } from './richTextAttachmentService';
 import {
   createShortId,
@@ -15,73 +16,8 @@ export const PROJECT_METADATA_PREFIX = 'ivm_prj_';
 const PROJECT_SERVICE = 'DOCUMENT';
 const COVER_SERVICE = 'THUMBNAIL';
 const MAX_QDN_IDENTIFIER_LENGTH = 60;
-const MAX_COVER_UPLOAD_BYTES = 5 * 1024 * 1024;
-const MAX_QDN_COVER_BYTES = 500000;
-const COVER_CANVAS_MAX_SIZE = 1600;
 const PROJECT_TYPES = new Set(['own', 'collaboration']);
 const PROJECT_STATUSES = new Set(['idea', 'active', 'paused', 'released']);
-
-const loadImageFile = (file) =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Cover image could not be processed.'));
-    };
-    image.src = url;
-  });
-
-const getBase64ByteSize = (base64) => {
-  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return Math.floor((base64.length * 3) / 4) - padding;
-};
-
-const renderCoverBase64 = async (file) => {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Cover must be an image file.');
-  }
-
-  if (file.size > MAX_COVER_UPLOAD_BYTES) {
-    throw new Error('Cover image is too large. Maximum upload size is 5 MB.');
-  }
-
-  const image = await loadImageFile(file);
-  const ratio = Math.min(1, COVER_CANVAS_MAX_SIZE / Math.max(image.width, image.height));
-  let width = Math.max(1, Math.round(image.width * ratio));
-  let height = Math.max(1, Math.round(image.height * ratio));
-
-  for (let scaleAttempt = 0; scaleAttempt < 5; scaleAttempt += 1) {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Cover image processing is not available.');
-    }
-
-    context.drawImage(image, 0, 0, width, height);
-
-    for (const quality of [0.9, 0.8, 0.7, 0.6, 0.5]) {
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      const base64 = dataUrl.split(',')[1] || '';
-
-      if (getBase64ByteSize(base64) <= MAX_QDN_COVER_BYTES) {
-        return base64;
-      }
-    }
-
-    width = Math.max(1, Math.round(width * 0.82));
-    height = Math.max(1, Math.round(height * 0.82));
-  }
-
-  throw new Error('Cover image could not be optimized for QDN.');
-};
 
 const toPlainText = (html = '') =>
   String(html)
@@ -230,7 +166,7 @@ const fetchProjectFromSummary = async (summary) => {
   });
 
   const project = sanitizeProjectPayload(resource ?? {}, summary);
-  if (!project?.coverResource || project.coverUrl) {
+  if (!project?.coverResource) {
     return project;
   }
 
@@ -330,7 +266,7 @@ const publishCover = async ({ file, identifier, authorName, title }) => {
     };
   }
 
-  const data64 = await renderCoverBase64(file);
+  const data64 = await renderCoverBase64(file, 1600);
   const response = await requestQortal({
     action: 'PUBLISH_QDN_RESOURCE',
     name: authorName,
@@ -401,7 +337,7 @@ export const publishProject = async ({ form, authorName, authorAddress }) => {
     name: authorName,
     service: PROJECT_SERVICE,
     identifier,
-    data64: encodeObjectToBase64(payload),
+    data64: encodeObjectToBase64({ ...payload, coverUrl: payload.coverResource ? '' : payload.coverUrl }),
     encoding: 'base64',
     title: toQdnText(payload.title, 80) || 'Untitled project',
     description: toQdnText(payload.summary || payload.descriptionText, 240) || 'Project',
@@ -457,7 +393,7 @@ export const updateProject = async ({ project, form, authorName }) => {
     name: authorName,
     service: PROJECT_SERVICE,
     identifier: updatedProject.identifier,
-    data64: encodeObjectToBase64(updatedProject),
+    data64: encodeObjectToBase64({ ...updatedProject, coverUrl: updatedProject.coverResource ? '' : updatedProject.coverUrl }),
     encoding: 'base64',
     title: toQdnText(updatedProject.title, 80) || 'Untitled project',
     description:

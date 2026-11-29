@@ -1,3 +1,4 @@
+import { validateCoverFile } from '../../utils/thumbnailImage';
 import { useEffect, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
 import RichTextEditor from '../common/RichTextEditor';
@@ -79,6 +80,7 @@ function StoryEntryPublishModal({
     }
 
     try {
+      if (form.coverFile) validateCoverFile(form.coverFile);
       await onPublish(form);
       if (!isEditMode) {
         setForm(initialForm);

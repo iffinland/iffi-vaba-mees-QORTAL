@@ -1,0 +1,20 @@
+name: Deliver cover fix ZIP
+on:
+  push:
+    branches: [build/download-cover-fix]
+permissions:
+  contents: write
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Attach runtime ZIP and check public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=downloads/iffi-vaba-mees-cover-fix.zip
+          gh release create cover-fix-7550a7d-rc1 "$file" --prerelease --target 2d16d787ab106530480d44bd8f142c013a1a6dd0 --title "Cover image fix – runtime test" --notes "Qortal Hub runtime test package from PR #2."
+          curl -fLsS --retry 4 --retry-all-errors https://github.com/iffinland/iffi-vaba-mees-QORTAL/releases/download/cover-fix-7550a7d-rc1/iffi-vaba-mees-cover-fix.zip -o "$RUNNER_TEMP/download.zip"
+          cmp "$file" "$RUNNER_TEMP/download.zip"
+          unzip -tq "$RUNNER_TEMP/download.zip"
