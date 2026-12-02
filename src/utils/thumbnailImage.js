@@ -91,3 +91,26 @@ export const renderCoverBase64 = async (file, maxDimension) => {
 
   throw new Error('Cover image could not be optimized for QDN.');
 };
+
+// Longest side of the covers each section publishes as its THUMBNAIL resource.
+export const VIDEO_THUMBNAIL_MAX_DIMENSION = 1280;
+export const BLOG_COVER_MAX_DIMENSION = 1600;
+
+const renderedCovers = new WeakMap();
+
+// Renders a file once per size and returns the same base64 to every caller, so the THUMBNAIL
+// resource and the cross-publish copies (Q-Tube videoImage, Subwire cover) carry identical bytes.
+export const renderCoverBase64Once = (file, maxDimension) => {
+  let bySize = renderedCovers.get(file);
+  if (!bySize) {
+    bySize = new Map();
+    renderedCovers.set(file, bySize);
+  }
+  if (!bySize.has(maxDimension)) {
+    const rendering = renderCoverBase64(file, maxDimension);
+    // A failed render is not cached, so a retry renders again.
+    rendering.catch(() => bySize.delete(maxDimension));
+    bySize.set(maxDimension, rendering);
+  }
+  return bySize.get(maxDimension);
+};

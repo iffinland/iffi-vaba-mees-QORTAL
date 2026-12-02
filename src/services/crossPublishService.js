@@ -6,7 +6,7 @@ import { generateTitleCoverBase64 } from '../utils/generatedCover';
 import { sanitizeHtml } from '../utils/htmlSanitizer';
 import { encodeObjectToBase64, requestQortal } from '../utils/qortalClient';
 import { isOwnerName } from '../utils/siteConfig';
-import { renderCoverBase64 } from '../utils/thumbnailImage';
+import { BLOG_COVER_MAX_DIMENSION, renderCoverBase64Once, VIDEO_THUMBNAIL_MAX_DIMENSION } from '../utils/thumbnailImage';
 import { buildVideoPageLink } from '../utils/videoLinks';
 import { buildBlogPageLink } from './blogService';
 
@@ -35,12 +35,13 @@ const resourceExists = async ({ name, identifier }) => {
 };
 
 // The image chosen in this publish: the video thumbnail (frame or upload) or the blog featured
-// image, used for Q-Tube's videoImage and the Subwire cover.
+// image. It is rendered exactly like the item's own THUMBNAIL resource and shared, so Q-Tube's
+// videoImage and the Subwire cover carry the same bytes as that resource.
 // DEFAULT: an edit without a newly chosen image has none here (videoImage stays null).
 const itemImageBase64 = async (kind, form) => {
   const file = kind === 'video' ? form.thumbnailFile : form.coverFile;
   if (!file) return '';
-  return renderCoverBase64(file, kind === 'video' ? 1200 : 1600);
+  return renderCoverBase64Once(file, kind === 'video' ? VIDEO_THUMBNAIL_MAX_DIMENSION : BLOG_COVER_MAX_DIMENSION);
 };
 
 const attachmentFilesOf = (form) => Object.fromEntries(

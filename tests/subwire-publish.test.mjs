@@ -1,5 +1,5 @@
 // Subwire cross-publishing: episodes for items with a video, essays otherwise, identifiers that
-// match Subwire's own, and covers taken from the item's own image.
+// match Subwire's own, and one shared image for the THUMBNAIL, Q-Tube and Subwire.
 // Every Qortal call goes to a recording mock; nothing is published anywhere.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -103,6 +103,13 @@ test('a video page becomes an episode; with Q-Tube ticked it reuses the Q-Tube m
   assert.equal(both.resources.some((r) => r.service !== 'DOCUMENT'), false, 'the VIDEO is never uploaded again');
 });
 
+test('the same image is the Q-Tube videoImage and the Subwire cover', async () => {
+  const { resources } = await plan({ kind: 'video', item: VIDEO_ITEM, selections: { subwire: true, qtube: true } });
+  const qtube = resources.find((r) => r.destination === 'qtube').document;
+  const article = resources.find((r) => r.identifier.match(EPISODE_ID)).document;
+  assert.equal(qtube.videoImage, `data:image/jpeg;base64,${article.coverImage.src}`);
+});
+
 test('Subwire selections fail closed and unchecked boxes produce nothing', async () => {
   assert.deepEqual(await plan({ kind: 'blog', item: blogItem(true), selections: {} }), { resources: [], skipped: [] });
   await assert.rejects(plan({ kind: 'blog', item: blogItem(false), selections: { subwire: true }, coverBase64: '' }), /needs a cover/);
@@ -125,6 +132,19 @@ test('unchecked boxes send nothing after the real publish services ran', browser
   assert.deepEqual(video.cross, []);
   const blog = await run('runBlog', { crossPublish: emptyCrossPublishSelections(), withCover: true, withVideo: true });
   assert.deepEqual(blog.cross, []);
+});
+
+test('video: THUMBNAIL, Q-Tube videoImage and Subwire cover are the same bytes', browser, async () => {
+  const { own, cross, result } = await run('runVideo', { crossPublish: { qtube: true, subwire: true, quitter: false }, withThumbnail: true });
+  assert.deepEqual(result.failed, []);
+  const thumbnail = own.find((r) => r.service === 'THUMBNAIL').data64;
+  const qtube = cross.find((r) => r.tag1 === 'qtube_vid_').document;
+  const article = cross.find((r) => EPISODE_ID.test(r.identifier)).document;
+  assert.equal(qtube.videoImage, `data:image/jpeg;base64,${thumbnail}`);
+  assert.equal(article.coverImage.src, thumbnail);
+  assert.equal(article.type, 'episode');
+  assert.doesNotMatch(article.content, /onerror|<img/i, 'description is sanitized before it leaves the app');
+  assert.equal(cross.length, 2, 'Q-Tube metadata + Subwire episode, no second metadata copy');
 });
 
 test('video without a thumbnail: Q-Tube videoImage stays null, Subwire gets a generated cover', browser, async () => {

@@ -1,4 +1,4 @@
-import { renderCoverBase64 } from '../utils/thumbnailImage';
+import { BLOG_COVER_MAX_DIMENSION, renderCoverBase64Once } from '../utils/thumbnailImage';
 import { publishRichText } from './richTextAttachmentService';
 import {
   createShortId,
@@ -322,7 +322,7 @@ const publishCover = async ({ file, identifier, authorName, title }) => {
     };
   }
 
-  const data64 = await renderCoverBase64(file, 1600);
+  const data64 = await renderCoverBase64Once(file, BLOG_COVER_MAX_DIMENSION);
   const response = await requestQortal({
     action: 'PUBLISH_QDN_RESOURCE',
     name: authorName,
