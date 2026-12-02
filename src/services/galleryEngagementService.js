@@ -4,6 +4,7 @@ import {
   requestQortal,
   sanitizeIdentifierSegment,
 } from '../utils/qortalClient';
+import { toStoredComment } from '../utils/commentOwnership';
 import { getQortBalance, resolveNameAddress, sendQortTip } from './videoEngagementService';
 
 export { getQortBalance, resolveNameAddress, sendQortTip };
@@ -64,6 +65,8 @@ export const fetchGalleryComments = async (entityId, limit = 50) => {
             entityId,
             parentId: payload.parentId || '',
             authorName: payload.authorName || summary.name || 'Unknown',
+            // Trusted: QDN sets the resource name from the signing account.
+            publisherName: typeof summary.name === 'string' ? summary.name : '',
             authorAddress: payload.authorAddress || '',
             messageHtml: payload.messageHtml || '',
             messageText: payload.messageText || '',
@@ -122,7 +125,7 @@ export const publishGalleryComment = async ({
     description: messageText.slice(0, 4000),
   });
 
-  return payload;
+  return { ...payload, publisherName: authorName };
 };
 
 export const updateGalleryComment = async ({
@@ -134,7 +137,7 @@ export const updateGalleryComment = async ({
   messageText,
 }) => {
   const payload = {
-    ...comment,
+    ...toStoredComment(comment),
     authorName,
     authorAddress,
     messageHtml,
@@ -153,7 +156,7 @@ export const updateGalleryComment = async ({
     description: messageText.slice(0, 4000),
   });
 
-  return payload;
+  return { ...payload, publisherName: authorName };
 };
 
 export const fetchGalleryLikeCount = async (entityId) => {
