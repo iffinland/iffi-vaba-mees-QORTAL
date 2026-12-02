@@ -128,6 +128,7 @@ function VideoPublishModal({
     title: form.title,
     descriptionHtml: form.descriptionHtml,
     created: editVideo?.created,
+    qdnThumbnail: editVideo?.qdnThumbnail || null,
     qdnVideo: qtubeFilename ? {
       service: 'VIDEO',
       name: crossPublishName,
@@ -363,7 +364,7 @@ function VideoPublishModal({
               disabled={isPublishing}
               onChange={updateCrossPublish}
               onPreview={() => previewCrossPublish({
-                kind: 'video', item: previewItem(), form, authorName: crossPublishName,
+                kind: 'video', item: previewItem(), form, authorName: crossPublishName, isEdit: isEditMode,
               })}
             />
           )}

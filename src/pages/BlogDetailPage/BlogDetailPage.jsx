@@ -140,7 +140,7 @@ function BlogDetailPage() {
       });
       setPost(updatedPost);
       const crossPublishResult = await crossPublishItem({
-        kind: 'blog', item: updatedPost, form, authorName: profile.name,
+        kind: 'blog', item: updatedPost, form, authorName: profile.name, isEdit: true,
       });
       const crossPublishMessage = describeCrossPublishResult(crossPublishResult);
       if (updatedPost.category) {

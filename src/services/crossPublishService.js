@@ -1,7 +1,9 @@
 // Publishes the optional cross-app copies (Q-Tube metadata, Subwire article or episode, Quitter
 // announcement) of a video or blog post after the item itself was published. Nothing is published unless the owner ticked a
 // destination; each destination is published and reported on its own.
-import { buildCrossPublishPlan, hasCrossPublishSelection, quitterIdentifierFor } from '../utils/crossPublish/plan';
+import {
+  buildCrossPublishPlan, hasCrossPublishSelection, qtubeIdentifierFor, quitterIdentifierFor, subwireIdentifierFor,
+} from '../utils/crossPublish/plan';
 import { generateTitleCoverBase64 } from '../utils/generatedCover';
 import { sanitizeHtml } from '../utils/htmlSanitizer';
 import { encodeObjectToBase64, requestQortal } from '../utils/qortalClient';
@@ -37,11 +39,63 @@ const resourceExists = async ({ name, identifier }) => {
 // The image chosen in this publish: the video thumbnail (frame or upload) or the blog featured
 // image. It is rendered exactly like the item's own THUMBNAIL resource and shared, so Q-Tube's
 // videoImage and the Subwire cover carry the same bytes as that resource.
-// DEFAULT: an edit without a newly chosen image has none here (videoImage stays null).
 const itemImageBase64 = async (kind, form) => {
   const file = kind === 'video' ? form.thumbnailFile : form.coverFile;
   if (!file) return '';
   return renderCoverBase64Once(file, kind === 'video' ? VIDEO_THUMBNAIL_MAX_DIMENSION : BLOG_COVER_MAX_DIMENSION);
+};
+
+const IMAGE_SIGNATURES = [['/9j/', 'image/jpeg'], ['iVBOR', 'image/png'], ['UklGR', 'image/webp'], ['R0lGOD', 'image/gif']];
+const imageTypeOf = (base64) => IMAGE_SIGNATURES.find(([prefix]) => base64.startsWith(prefix))?.[1] || '';
+const isImageDataUrl = (value) => typeof value === 'string' && /^data:image\/[a-z+.-]+;base64,./i.test(value);
+
+// Reads a resource this app published before; a missing or unreadable one counts as absent.
+const fetchExisting = async (request) => {
+  try {
+    const data = await requestQortal({ action: 'FETCH_QDN_RESOURCE', ...request });
+    return data && !data.error ? data : null;
+  } catch {
+    return null;
+  }
+};
+
+// The item's current THUMBNAIL (video) or featured image (blog), as base64.
+const existingThumbnailBase64 = async (kind, item) => {
+  const resource = kind === 'video' ? item.qdnThumbnail : item.coverResource;
+  if (!resource?.name || !resource?.identifier) return '';
+  const data = await fetchExisting({
+    service: resource.service || 'THUMBNAIL', name: resource.name, identifier: resource.identifier, encoding: 'base64',
+  });
+  return typeof data === 'string' && imageTypeOf(data.trim()) ? data.trim() : '';
+};
+
+// An edit without a newly chosen image keeps what the cross-published copies already show:
+// Q-Tube's videoImage from the existing Q-Tube metadata and the cover of the existing Subwire
+// article. DEFAULT: when such a copy does not exist yet (first cross-publish of an older item),
+// the item's existing THUMBNAIL or featured image is used, as a new publish would.
+const existingImages = async ({ kind, item, selections, authorName }) => {
+  const keep = { videoImage: null, coverBase64: '' };
+  if (selections.qtube && kind === 'video') {
+    const metadata = await fetchExisting({
+      service: 'DOCUMENT', name: authorName, identifier: await qtubeIdentifierFor(kind, item.identifier),
+    });
+    if (isImageDataUrl(metadata?.videoImage)) keep.videoImage = metadata.videoImage;
+  }
+  if (selections.subwire) {
+    const article = await fetchExisting({
+      service: 'DOCUMENT', name: authorName, identifier: await subwireIdentifierFor({ kind, item }),
+    });
+    const src = article?.coverImage?.src;
+    if (typeof src === 'string' && src) keep.coverBase64 = src.startsWith('data:') ? src.split(',')[1] || '' : src;
+  }
+  if ((selections.qtube && !keep.videoImage) || (selections.subwire && !keep.coverBase64)) {
+    const thumbnail = await existingThumbnailBase64(kind, item);
+    if (thumbnail) {
+      keep.videoImage ||= `data:${imageTypeOf(thumbnail)};base64,${thumbnail}`;
+      keep.coverBase64 ||= thumbnail;
+    }
+  }
+  return keep;
 };
 
 const attachmentFilesOf = (form) => Object.fromEntries(
@@ -67,12 +121,16 @@ const toPublishRequest = (resource, name) => ({
 });
 
 // Builds the plan exactly as publishing would, without publishing. Used for previews.
-export const planCrossPublish = async ({ kind, item, form, authorName }) => {
+// isEdit: the item existed before this publish, so its earlier copies may exist on QDN.
+export const planCrossPublish = async ({ kind, item, form, authorName, isEdit = false }) => {
   const selections = form?.crossPublish || {};
   if (!hasCrossPublishSelection(selections)) return { resources: [], skipped: [] };
   if (!isOwnerName(authorName)) throw new Error('Only the site owner can cross-publish.');
 
   const imageBase64 = selections.qtube || selections.subwire ? await itemImageBase64(kind, form) : '';
+  const kept = isEdit && !imageBase64 && (selections.qtube || selections.subwire)
+    ? await existingImages({ kind, item, selections, authorName })
+    : { videoImage: null, coverBase64: '' };
   return buildCrossPublishPlan({
     kind,
     item: sanitizedItem(kind, item),
@@ -80,8 +138,10 @@ export const planCrossPublish = async ({ kind, item, form, authorName }) => {
     publisherName: authorName,
     link: buildCrossPublishLink(kind, item.identifier),
     quitterText: form.quitterText,
-    videoImage: imageBase64 ? `data:image/jpeg;base64,${imageBase64}` : null,
-    coverBase64: selections.subwire ? imageBase64 || generateTitleCoverBase64({ title: item.title }) : '',
+    videoImage: imageBase64 ? `data:image/jpeg;base64,${imageBase64}` : kept.videoImage,
+    coverBase64: selections.subwire
+      ? imageBase64 || kept.coverBase64 || generateTitleCoverBase64({ title: item.title })
+      : '',
     attachmentFiles: attachmentFilesOf(form),
     durationSeconds: form.videoDuration || 0,
     fileSize: form.videoFile?.size || 0,
@@ -114,13 +174,13 @@ export const previewCrossPublish = async (input) => {
   };
 };
 
-export const crossPublishItem = async ({ kind, item, form, authorName }) => {
+export const crossPublishItem = async ({ kind, item, form, authorName, isEdit = false }) => {
   const result = { published: [], failed: [], skipped: [] };
   if (!hasCrossPublishSelection(form?.crossPublish)) return result;
 
   let plan;
   try {
-    plan = await planCrossPublish({ kind, item, form, authorName });
+    plan = await planCrossPublish({ kind, item, form, authorName, isEdit });
   } catch (error) {
     result.failed.push({ destination: 'all', error: error?.message || 'Cross-publishing could not be prepared.' });
     return result;

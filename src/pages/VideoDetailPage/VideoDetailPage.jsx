@@ -157,7 +157,7 @@ function VideoDetailPage() {
       });
       setVideo(updatedVideo);
       const crossPublishResult = await crossPublishItem({
-        kind: 'video', item: updatedVideo, form, authorName: profile.name,
+        kind: 'video', item: updatedVideo, form, authorName: profile.name, isEdit: true,
       });
       const crossPublishMessage = describeCrossPublishResult(crossPublishResult);
       if (crossPublishMessage) notify(crossPublishMessage);
