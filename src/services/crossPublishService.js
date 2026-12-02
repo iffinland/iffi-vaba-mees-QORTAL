@@ -1,7 +1,9 @@
-// Publishes the optional cross-app copies (Q-Tube metadata, Quitter announcement) of a video or
-// blog post after the item itself was published. Nothing is published unless the owner ticked a
+// Publishes the optional cross-app copies (Q-Tube metadata, Subwire article or episode, Quitter
+// announcement) of a video or blog post after the item itself was published. Nothing is published unless the owner ticked a
 // destination; each destination is published and reported on its own.
 import { buildCrossPublishPlan, hasCrossPublishSelection, quitterIdentifierFor } from '../utils/crossPublish/plan';
+import { generateTitleCoverBase64 } from '../utils/generatedCover';
+import { sanitizeHtml } from '../utils/htmlSanitizer';
 import { encodeObjectToBase64, requestQortal } from '../utils/qortalClient';
 import { isOwnerName } from '../utils/siteConfig';
 import { renderCoverBase64 } from '../utils/thumbnailImage';
@@ -32,9 +34,23 @@ const resourceExists = async ({ name, identifier }) => {
   return Array.isArray(results) && results.some((result) => result.identifier === identifier && result.name === name);
 };
 
-// DEFAULT: Q-Tube's videoImage is a JPEG data URL of the thumbnail chosen in this publish
-// (frame or upload), at most 1200 px like Q-Tube's own cover. Without a new thumbnail it stays null.
-const thumbnailDataUrl = async (file) => (file ? `data:image/jpeg;base64,${await renderCoverBase64(file, 1200)}` : null);
+// The image chosen in this publish: the video thumbnail (frame or upload) or the blog featured
+// image, used for Q-Tube's videoImage and the Subwire cover.
+// DEFAULT: an edit without a newly chosen image has none here (videoImage stays null).
+const itemImageBase64 = async (kind, form) => {
+  const file = kind === 'video' ? form.thumbnailFile : form.coverFile;
+  if (!file) return '';
+  return renderCoverBase64(file, kind === 'video' ? 1200 : 1600);
+};
+
+const attachmentFilesOf = (form) => Object.fromEntries(
+  Array.from(form.attachments instanceof Map ? form.attachments : [], ([id, file]) => [id, { size: file?.size || 0, mimeType: file?.type || '' }]),
+);
+
+// Other apps render this HTML as-is, so it is sanitized again before it leaves this app.
+const sanitizedItem = (kind, item) => (kind === 'blog'
+  ? { ...item, contentHtml: sanitizeHtml(item.contentHtml) }
+  : { ...item, descriptionHtml: sanitizeHtml(item.descriptionHtml) });
 
 const toPublishRequest = (resource, name) => ({
   action: 'PUBLISH_QDN_RESOURCE',
@@ -55,14 +71,17 @@ export const planCrossPublish = async ({ kind, item, form, authorName }) => {
   if (!hasCrossPublishSelection(selections)) return { resources: [], skipped: [] };
   if (!isOwnerName(authorName)) throw new Error('Only the site owner can cross-publish.');
 
+  const imageBase64 = selections.qtube || selections.subwire ? await itemImageBase64(kind, form) : '';
   return buildCrossPublishPlan({
     kind,
-    item,
+    item: sanitizedItem(kind, item),
     selections,
     publisherName: authorName,
     link: buildCrossPublishLink(kind, item.identifier),
     quitterText: form.quitterText,
-    videoImage: selections.qtube ? await thumbnailDataUrl(form.thumbnailFile) : null,
+    videoImage: imageBase64 ? `data:image/jpeg;base64,${imageBase64}` : null,
+    coverBase64: selections.subwire ? imageBase64 || generateTitleCoverBase64({ title: item.title }) : '',
+    attachmentFiles: attachmentFilesOf(form),
     durationSeconds: form.videoDuration || 0,
     fileSize: form.videoFile?.size || 0,
     mimeType: form.videoFile?.type || '',
@@ -73,17 +92,21 @@ export const planCrossPublish = async ({ kind, item, form, authorName }) => {
   });
 };
 
-// Long data URLs are shortened so the preview stays readable.
-const previewValue = (value) => (typeof value === 'string' && value.startsWith('data:') && value.length > 120
-  ? `${value.slice(0, 60)}... (${value.length} characters)`
-  : value);
+// Long data URLs and base64 images are shortened so the preview stays readable.
+const shorten = (value) => `${value.slice(0, 60)}... (${value.length} characters)`;
+const previewValue = (key, value) => {
+  if (typeof value === 'string' && value.startsWith('data:') && value.length > 120) return shorten(value);
+  if (key === 'coverImage' && typeof value?.src === 'string' && value.src.length > 120) return { ...value, src: shorten(value.src) };
+  if (key === 'content' && typeof value === 'string' && value.length > 400) return shorten(value);
+  return value;
+};
 
 export const previewCrossPublish = async (input) => {
   const plan = await planCrossPublish(input);
   return {
     willPublish: plan.resources.map(({ document, ...request }) => ({
       ...request,
-      document: Object.fromEntries(Object.entries(document).map(([key, value]) => [key, previewValue(value)])),
+      document: Object.fromEntries(Object.entries(document).map(([key, value]) => [key, previewValue(key, value)])),
     })),
     skipped: plan.skipped,
     note: 'Preview only: nothing was published. For a new item, identifiers and links are placeholders until it is published.',
@@ -103,21 +126,28 @@ export const crossPublishItem = async ({ kind, item, form, authorName }) => {
   }
   result.skipped = plan.skipped;
 
+  const failedDestinations = new Set();
   for (const resource of plan.resources) {
+    // A destination's resources depend on each other (Subwire media before its article): stop that
+    // destination at its first failure instead of publishing an article with a missing video.
+    if (failedDestinations.has(resource.destination)) continue;
     try {
       await requestQortal(toPublishRequest(resource, authorName));
       result.published.push({ destination: resource.destination, identifier: resource.identifier });
     } catch (error) {
+      failedDestinations.add(resource.destination);
       result.failed.push({ destination: resource.destination, error: error?.message || 'Publishing failed.' });
     }
   }
   return result;
 };
 
-const LABELS = { qtube: 'Q-Tube', quitter: 'Quitter', all: 'Cross-publishing' };
+const LABELS = { qtube: 'Q-Tube', subwire: 'Subwire', quitter: 'Quitter', all: 'Cross-publishing' };
 
 export const describeCrossPublishResult = ({ published, failed, skipped }) => [
-  published.length ? `Also published to ${published.map(({ destination }) => LABELS[destination]).join(' and ')}.` : '',
+  published.length
+    ? `Also published to ${[...new Set(published.map(({ destination }) => LABELS[destination]))].join(' and ')}.`
+    : '',
   ...skipped.map(({ destination, reason }) => `${LABELS[destination]}: ${reason}`),
   ...failed.map(({ destination, error }) => `${LABELS[destination]} failed: ${error}`),
 ].filter(Boolean).join(' ');

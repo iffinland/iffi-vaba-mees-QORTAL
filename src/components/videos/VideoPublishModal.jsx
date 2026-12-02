@@ -6,6 +6,7 @@ import RichTextEditor from '../common/RichTextEditor';
 import { estimateCrossPublishLink, previewCrossPublish } from '../../services/crossPublishService';
 import {
   crossPublishProblem, emptyCrossPublishSelections, hasCrossPublishSelection, qtubeUnavailableReason,
+  subwireUnavailableReason,
 } from '../../utils/crossPublish/plan';
 import VideoFramePicker from './VideoFramePicker';
 import styles from './VideoPublishModal.module.css';
@@ -104,6 +105,14 @@ function VideoPublishModal({
   const qtubeUnavailable = qtubeUnavailableReason({
     title: form.title, sourceType: form.sourceType, filename: qtubeFilename,
   });
+  const subwireUnavailable = subwireUnavailableReason({
+    kind: 'video', title: form.title, sourceType: form.sourceType, filename: qtubeFilename,
+  });
+  const unavailable = { qtube: qtubeUnavailable, subwire: subwireUnavailable };
+  // Unavailable destinations stay off, even if they were ticked before the source changed.
+  const activeSelections = Object.fromEntries(
+    Object.entries(form.crossPublish).map(([destination, selected]) => [destination, selected && !unavailable[destination]]),
+  );
   const crossPublishLink = estimateCrossPublishLink('video', editVideo?.identifier);
 
   const updateCrossPublish = ({ selections, quitterText }) => {
@@ -118,6 +127,7 @@ function VideoPublishModal({
     identifier: editVideo?.identifier || 'new-video-identifier-assigned-at-publish',
     title: form.title,
     descriptionHtml: form.descriptionHtml,
+    created: editVideo?.created,
     qdnVideo: qtubeFilename ? {
       service: 'VIDEO',
       name: crossPublishName,
@@ -140,10 +150,7 @@ function VideoPublishModal({
     event.preventDefault();
     setError('');
 
-    // Q-Tube stays off when it is unavailable, even if it was ticked before the source changed.
-    const crossPublish = crossPublishName
-      ? { ...form.crossPublish, qtube: form.crossPublish.qtube && !qtubeUnavailable }
-      : emptyCrossPublishSelections();
+    const crossPublish = crossPublishName ? activeSelections : emptyCrossPublishSelections();
     if (hasCrossPublishSelection(crossPublish)) {
       const problem = crossPublishProblem({
         kind: 'video',
@@ -151,6 +158,7 @@ function VideoPublishModal({
         quitterText: form.quitterText,
         link: crossPublishLink,
         qtube: { title: form.title, sourceType: form.sourceType, filename: qtubeFilename },
+        subwire: { title: form.title, sourceType: form.sourceType, filename: qtubeFilename },
       });
       if (problem) {
         setError(problem);
@@ -348,10 +356,10 @@ function VideoPublishModal({
             <CrossPublishPanel
               kind="video"
               title={form.title}
-              selections={{ ...form.crossPublish, qtube: form.crossPublish.qtube && !qtubeUnavailable }}
+              selections={activeSelections}
               quitterText={form.quitterText}
               link={crossPublishLink}
-              qtubeUnavailable={qtubeUnavailable}
+              unavailable={unavailable}
               disabled={isPublishing}
               onChange={updateCrossPublish}
               onPreview={() => previewCrossPublish({
