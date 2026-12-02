@@ -2,6 +2,7 @@ import { validateCoverFile } from '../../utils/thumbnailImage';
 import { useEffect, useMemo, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
 import RichTextEditor from '../common/RichTextEditor';
+import VideoFramePicker from './VideoFramePicker';
 import styles from './VideoPublishModal.module.css';
 
 const initialForm = {
@@ -14,6 +15,7 @@ const initialForm = {
   sourceType: 'qtube',
   sourceUrl: '',
   thumbnailFile: null,
+  thumbnailSource: '',
   videoFile: null,
 };
 
@@ -26,9 +28,16 @@ const toEditForm = (video) => ({
   publishedDate: video?.publishedDate || '',
   sourceType: video?.sourceType || 'qtube',
   sourceUrl: video?.sourceUrl || '',
+  // Edit mode keeps the current thumbnail unless a new image or frame is chosen.
   thumbnailFile: null,
+  thumbnailSource: '',
   videoFile: null,
 });
+
+// A frame thumbnail belongs to the selected video file, so it is dropped with that file.
+const withoutFrameThumbnail = (form) => (form.thumbnailSource === 'frame'
+  ? { ...form, thumbnailFile: null, thumbnailSource: '' }
+  : form);
 
 function VideoPublishModal({
   editVideo,
@@ -40,6 +49,7 @@ function VideoPublishModal({
 }) {
   const [form, setForm] = useState(initialForm);
   const [error, setError] = useState('');
+  const [thumbnailInputKey, setThumbnailInputKey] = useState(0);
   const isEditMode = Boolean(editVideo);
 
   const playlistOptions = useMemo(() => Array.from(new Set(playlists.filter(Boolean))), [playlists]);
@@ -60,12 +70,29 @@ function VideoPublishModal({
   };
 
   const updateSourceType = (sourceType) => {
-    setForm((current) => ({
-      ...current,
-      sourceType,
-      sourceUrl: sourceType === 'upload' ? '' : current.sourceUrl,
-      videoFile: sourceType === 'upload' ? current.videoFile : null,
-    }));
+    setForm((current) => {
+      const next = {
+        ...current,
+        sourceType,
+        sourceUrl: sourceType === 'upload' ? '' : current.sourceUrl,
+        videoFile: sourceType === 'upload' ? current.videoFile : null,
+      };
+      return next.videoFile ? next : withoutFrameThumbnail(next);
+    });
+  };
+
+  const updateVideoFile = (videoFile) => {
+    setForm((current) => ({ ...withoutFrameThumbnail(current), videoFile }));
+  };
+
+  const updateThumbnailFile = (thumbnailFile) => {
+    setForm((current) => ({ ...current, thumbnailFile, thumbnailSource: thumbnailFile ? 'file' : '' }));
+  };
+
+  const selectFrameThumbnail = (frameFile) => {
+    setForm((current) => ({ ...current, thumbnailFile: frameFile, thumbnailSource: 'frame' }));
+    // Clear the manual file input so only one thumbnail choice is active.
+    setThumbnailInputKey((key) => key + 1);
   };
 
   const handleSubmit = async (event) => {
@@ -74,8 +101,9 @@ function VideoPublishModal({
 
     try {
       if (form.thumbnailFile) validateCoverFile(form.thumbnailFile);
+      const { thumbnailSource: _thumbnailSource, ...publishForm } = form;
       await onPublish({
-        ...form,
+        ...publishForm,
         playlist: form.newPlaylist.trim() || form.playlist,
       });
       if (!isEditMode) {
@@ -125,7 +153,7 @@ function VideoPublishModal({
               <input
                 type="file"
                 accept="video/*"
-                onChange={(event) => updateField('videoFile', event.target.files?.[0] || null)}
+                onChange={(event) => updateVideoFile(event.target.files?.[0] || null)}
               />
               {isEditMode && (
                 <span className={styles.fieldHint}>
@@ -149,13 +177,23 @@ function VideoPublishModal({
             </label>
           )}
 
+          {form.sourceType === 'upload' && (
+            <VideoFramePicker
+              file={form.videoFile}
+              isSelected={form.thumbnailSource === 'frame'}
+              onFrame={selectFrameThumbnail}
+              disabled={isPublishing}
+            />
+          )}
+
           <div className={styles.grid}>
             <label>
-              Thumbnail image
+              {form.sourceType === 'upload' && form.videoFile ? 'Or upload a thumbnail image' : 'Thumbnail image'}
               <input
+                key={thumbnailInputKey}
                 type="file"
                 accept="image/*"
-                onChange={(event) => updateField('thumbnailFile', event.target.files?.[0] || null)}
+                onChange={(event) => updateThumbnailFile(event.target.files?.[0] || null)}
               />
               {isEditMode && (
                 <span className={styles.fieldHint}>
@@ -165,6 +203,18 @@ function VideoPublishModal({
               <span className={styles.fieldHint}>
                 Image file only. Maximum upload size: 5 MB.
               </span>
+              {form.sourceType === 'upload' ? (
+                !form.videoFile && (
+                  <span className={styles.fieldHint}>
+                    Select a video file to pick a thumbnail from one of its frames.
+                  </span>
+                )
+              ) : (
+                <span className={styles.fieldHint}>
+                  Frame selection works only for uploaded video files. The browser cannot read
+                  frames from Q-Tube or bridge videos, so upload a thumbnail image here.
+                </span>
+              )}
             </label>
             <label>
               Published date
