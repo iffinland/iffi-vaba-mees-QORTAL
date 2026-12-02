@@ -36,7 +36,8 @@ function RichTextEditor({ value, onChange, placeholder = 'Write here...', enhanc
   useEffect(() => {
     const editor = editorRef.current;
     if (editor && !isFocusedRef.current && editor.innerHTML !== value) {
-      editor.innerHTML = enhanced ? sanitizeHtml(value) : value || '';
+      // Comment drafts can be loaded from QDN, so the basic editor is sanitized too.
+      editor.innerHTML = sanitizeHtml(value);
       selectionRef.current = null;
     }
   }, [value, enhanced]);
