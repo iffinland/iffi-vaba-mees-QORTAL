@@ -1,7 +1,12 @@
 import { validateCoverFile } from '../../utils/thumbnailImage';
 import { useEffect, useMemo, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
+import CrossPublishPanel from '../common/CrossPublishPanel';
 import RichTextEditor from '../common/RichTextEditor';
+import { estimateCrossPublishLink, previewCrossPublish } from '../../services/crossPublishService';
+import {
+  crossPublishProblem, emptyCrossPublishSelections, hasCrossPublishSelection, qtubeUnavailableReason,
+} from '../../utils/crossPublish/plan';
 import VideoFramePicker from './VideoFramePicker';
 import styles from './VideoPublishModal.module.css';
 
@@ -17,6 +22,9 @@ const initialForm = {
   thumbnailFile: null,
   thumbnailSource: '',
   videoFile: null,
+  videoDuration: 0,
+  crossPublish: emptyCrossPublishSelections(),
+  quitterText: '',
 };
 
 const toEditForm = (video) => ({
@@ -32,6 +40,9 @@ const toEditForm = (video) => ({
   thumbnailFile: null,
   thumbnailSource: '',
   videoFile: null,
+  videoDuration: 0,
+  crossPublish: emptyCrossPublishSelections(),
+  quitterText: '',
 });
 
 // A frame thumbnail belongs to the selected video file, so it is dropped with that file.
@@ -40,6 +51,7 @@ const withoutFrameThumbnail = (form) => (form.thumbnailSource === 'frame'
   : form);
 
 function VideoPublishModal({
+  crossPublishName = '',
   editVideo,
   isOpen,
   isPublishing,
@@ -82,8 +94,36 @@ function VideoPublishModal({
   };
 
   const updateVideoFile = (videoFile) => {
-    setForm((current) => ({ ...withoutFrameThumbnail(current), videoFile }));
+    setForm((current) => ({ ...withoutFrameThumbnail(current), videoFile, videoDuration: 0 }));
   };
+
+  // Q-Tube can only list a video uploaded from this site in a container it plays.
+  const qtubeFilename = form.videoFile?.name
+    || (isEditMode && form.sourceType === 'upload' ? editVideo?.qdnVideo?.filename || '' : '');
+  const qtubeUnavailable = qtubeUnavailableReason({
+    title: form.title, sourceType: form.sourceType, filename: qtubeFilename,
+  });
+  const crossPublishLink = estimateCrossPublishLink('video', editVideo?.identifier);
+
+  const updateCrossPublish = ({ selections, quitterText }) => {
+    setForm((current) => ({
+      ...current,
+      ...(selections ? { crossPublish: selections } : {}),
+      ...(quitterText !== undefined ? { quitterText } : {}),
+    }));
+  };
+
+  const previewItem = () => ({
+    identifier: editVideo?.identifier || 'new-video-identifier-assigned-at-publish',
+    title: form.title,
+    descriptionHtml: form.descriptionHtml,
+    qdnVideo: qtubeFilename ? {
+      service: 'VIDEO',
+      name: crossPublishName,
+      identifier: editVideo?.qdnVideo?.identifier || editVideo?.identifier || 'new-video-identifier-assigned-at-publish',
+      filename: qtubeFilename,
+    } : null,
+  });
 
   const updateThumbnailFile = (thumbnailFile) => {
     setForm((current) => ({ ...current, thumbnailFile, thumbnailSource: thumbnailFile ? 'file' : '' }));
@@ -99,11 +139,30 @@ function VideoPublishModal({
     event.preventDefault();
     setError('');
 
+    // Q-Tube stays off when it is unavailable, even if it was ticked before the source changed.
+    const crossPublish = crossPublishName
+      ? { ...form.crossPublish, qtube: form.crossPublish.qtube && !qtubeUnavailable }
+      : emptyCrossPublishSelections();
+    if (hasCrossPublishSelection(crossPublish)) {
+      const problem = crossPublishProblem({
+        kind: 'video',
+        selections: crossPublish,
+        quitterText: form.quitterText,
+        link: crossPublishLink,
+        qtube: { title: form.title, sourceType: form.sourceType, filename: qtubeFilename },
+      });
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+
     try {
       if (form.thumbnailFile) validateCoverFile(form.thumbnailFile);
       const { thumbnailSource: _thumbnailSource, ...publishForm } = form;
       await onPublish({
         ...publishForm,
+        crossPublish,
         playlist: form.newPlaylist.trim() || form.playlist,
       });
       if (!isEditMode) {
@@ -182,6 +241,7 @@ function VideoPublishModal({
               file={form.videoFile}
               isSelected={form.thumbnailSource === 'frame'}
               onFrame={selectFrameThumbnail}
+              onDuration={(videoDuration) => updateField('videoDuration', videoDuration)}
               disabled={isPublishing}
             />
           )}
@@ -280,6 +340,22 @@ function VideoPublishModal({
               placeholder="Add notes, links, or context"
             />
           </div>
+
+          {crossPublishName && (
+            <CrossPublishPanel
+              kind="video"
+              title={form.title}
+              selections={{ ...form.crossPublish, qtube: form.crossPublish.qtube && !qtubeUnavailable }}
+              quitterText={form.quitterText}
+              link={crossPublishLink}
+              qtubeUnavailable={qtubeUnavailable}
+              disabled={isPublishing}
+              onChange={updateCrossPublish}
+              onPreview={() => previewCrossPublish({
+                kind: 'video', item: previewItem(), form, authorName: crossPublishName,
+              })}
+            />
+          )}
 
           {error && <p className={styles.error}>{error}</p>}
 

@@ -12,6 +12,7 @@ import {
 import InlineComments from '../../components/common/InlineComments';
 import VideoPublishModal from '../../components/videos/VideoPublishModal';
 import VideoTipModal from '../../components/videos/VideoTipModal';
+import { crossPublishItem, describeCrossPublishResult } from '../../services/crossPublishService';
 import { useQortTip } from '../../hooks/useQortTip';
 import { useVideoComments } from '../../hooks/useVideoComments';
 import { useVideoResource } from '../../hooks/useVideoResource';
@@ -155,6 +156,11 @@ function VideoDetailPage() {
         authorName: profile.name,
       });
       setVideo(updatedVideo);
+      const crossPublishResult = await crossPublishItem({
+        kind: 'video', item: updatedVideo, form, authorName: profile.name,
+      });
+      const crossPublishMessage = describeCrossPublishResult(crossPublishResult);
+      if (crossPublishMessage) notify(crossPublishMessage);
       if (updatedVideo.playlist) {
         setPlaylists((current) =>
           current.includes(updatedVideo.playlist)
@@ -353,6 +359,7 @@ function VideoDetailPage() {
       />
 
       <VideoPublishModal
+        crossPublishName={canEditVideo ? profile.name : ''}
         editVideo={video}
         isOpen={canEditVideo && isEditVideoOpen}
         isPublishing={isSaving}

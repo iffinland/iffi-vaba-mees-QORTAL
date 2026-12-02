@@ -56,8 +56,8 @@ function VideosPage() {
   const canPublishVideos = profile.name.trim().toLowerCase() === OWNER_QORTAL_NAME;
 
   const handlePublish = async (form) => {
-    await publishNewVideo(form);
-    notify('Video published successfully.');
+    const savedVideo = await publishNewVideo(form);
+    notify(['Video published successfully.', savedVideo.crossPublishMessage].filter(Boolean).join(' '));
   };
 
   const handleShare = async (video) => {
@@ -199,6 +199,7 @@ function VideosPage() {
       </div>
 
       <VideoPublishModal
+        crossPublishName={canPublishVideos ? profile.name : ''}
         isOpen={canPublishVideos && isPublishOpen}
         isPublishing={isPublishing}
         onClose={() => setIsPublishOpen(false)}

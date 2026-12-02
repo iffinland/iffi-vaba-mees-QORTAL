@@ -46,8 +46,8 @@ function BlogPage() {
   };
 
   const handlePublish = async (form) => {
-    await publishNewPost(form);
-    notify('Blog post published successfully.');
+    const savedPost = await publishNewPost(form);
+    notify(['Blog post published successfully.', savedPost.crossPublishMessage].filter(Boolean).join(' '));
   };
 
   const handleShare = async (post) => {
@@ -153,6 +153,7 @@ function BlogPage() {
 
       <BlogPublishModal
         categories={categories}
+        crossPublishName={canPublishPosts ? profile.name : ''}
         isOpen={canPublishPosts && isPublishOpen}
         isPublishing={isPublishing}
         onClose={() => setIsPublishOpen(false)}

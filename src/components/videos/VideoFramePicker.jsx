@@ -16,7 +16,7 @@ const waitForSeek = (video) => (video.seeking
 
 // Lets the owner pick a thumbnail from a frame of a local video file. Only local files work:
 // frames of videos from another origin (Q-Tube, bridge) cannot be read from a canvas.
-function VideoFramePicker({ file, isSelected, onFrame, disabled }) {
+function VideoFramePicker({ file, isSelected, onFrame, onDuration, disabled }) {
   const videoRef = useRef(null);
   const sliderId = useId();
   const [videoUrl, setVideoUrl] = useState('');
@@ -47,6 +47,7 @@ function VideoFramePicker({ file, isSelected, onFrame, disabled }) {
   const handleMetadata = () => {
     const video = videoRef.current;
     setDuration(video.duration);
+    onDuration?.(Number.isFinite(video.duration) ? video.duration : 0);
     const start = getInitialFrameTime(video.duration);
     video.currentTime = start;
     setTime(start);

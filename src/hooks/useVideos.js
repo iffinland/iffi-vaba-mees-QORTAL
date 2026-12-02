@@ -7,6 +7,7 @@ import {
   updateVideoDescription,
 } from '../services/videoService';
 import { fetchVideoLikeCount, publishVideoLike } from '../services/videoEngagementService';
+import { crossPublishItem, describeCrossPublishResult } from '../services/crossPublishService';
 
 const PAGE_SIZE = 9;
 
@@ -117,7 +118,11 @@ export const useVideos = () => {
               : [...current, savedVideo.playlist].sort((a, b) => a.localeCompare(b)),
           );
         }
-        return savedVideo;
+        // Runs while isPublishing is still true, so the form cannot be submitted twice.
+        const crossPublishResult = await crossPublishItem({
+          kind: 'video', item: savedVideo, form, authorName: profile.name,
+        });
+        return { ...savedVideo, crossPublishMessage: describeCrossPublishResult(crossPublishResult) };
       } finally {
         setIsPublishing(false);
       }
