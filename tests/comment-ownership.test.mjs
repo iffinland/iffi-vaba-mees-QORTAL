@@ -29,7 +29,7 @@ let server;
 let page;
 
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
+  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
   if (chromeBinary) page = await openFixture('tests/fixtures/comment-ownership.html', 'renderOwnership');
 });
 

@@ -11,7 +11,7 @@ let projectService;
 let stored;
 
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
+  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
   projectService = await server.ssrLoadModule('/src/services/projectService.js');
 });
 
