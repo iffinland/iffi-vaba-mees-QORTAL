@@ -32,6 +32,16 @@ const seedFor = (kind, identifier, destination) => `ivm|${kind}:${identifier}|${
 
 export const quitterIdentifierFor = (kind, identifier) => quitterPostIdentifier(seedFor(kind, identifier, 'quitter'));
 
+// Where this item's Q-Tube metadata lives (video pages only).
+export const qtubeIdentifierFor = (kind, identifier) => qtubeMetadataIdentifier(seedFor(kind, identifier, 'qtube'));
+
+// Where this item's Subwire article lives. The entity follows the type, which follows the item's
+// videos, exactly as buildCrossPublishPlan derives it.
+export const subwireIdentifierFor = ({ kind, item }) => subwireArticleIdentifier({
+  type: subwireArticleType(subwireVideosFor({ kind, item, fileSize: 0, mimeType: '', attachmentFiles: {} })),
+  seed: seedFor(kind, item.identifier, 'subwire'),
+});
+
 // Why Q-Tube is unavailable for a video, or '' when it can be offered.
 export const qtubeUnavailableReason = ({ title, sourceType, filename }) => {
   if (sourceType !== 'upload') {
@@ -116,7 +126,7 @@ export const buildCrossPublishPlan = async (input) => {
   if (problem) throw new Error(problem);
 
   const qtubeSeed = seedFor(kind, item.identifier, 'qtube');
-  const qtubeIdentifier = kind === 'video' ? await qtubeMetadataIdentifier(qtubeSeed) : '';
+  const qtubeIdentifier = kind === 'video' ? await qtubeIdentifierFor(kind, item.identifier) : '';
 
   if (selections.qtube) {
     const seed = qtubeSeed;
@@ -191,7 +201,7 @@ const buildSubwireResources = async ({
   const seed = seedFor(kind, item.identifier, 'subwire');
   const videos = subwireVideosFor({ kind, item, fileSize, mimeType, attachmentFiles });
   // A post with a video is an episode; the identifier entity follows the type, like in Subwire.
-  const articleIdentifier = await subwireArticleIdentifier({ type: subwireArticleType(videos), seed });
+  const articleIdentifier = await subwireIdentifierFor({ kind, item });
   const resources = [];
   const media = [];
 

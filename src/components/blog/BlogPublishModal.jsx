@@ -237,9 +237,11 @@ function BlogPublishModal({
                   title: form.title,
                   contentHtml: form.contentHtml,
                   created: editPost?.created,
+                  coverResource: editPost?.coverResource || null,
                 },
                 form,
                 authorName: crossPublishName,
+                isEdit: isEditMode,
               })}
             />
           )}
