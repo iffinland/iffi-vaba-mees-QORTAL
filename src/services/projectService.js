@@ -9,6 +9,7 @@ import {
 import { isOwnerName, OWNER_QORTAL_NAME } from '../utils/siteConfig';
 import { getQdnResourceUrl } from './qdnResourceService';
 import { getCurrentUserProfile } from './videoService';
+import { matchesProjectFilters, resolveProjectStatuses, sortProjects } from '../utils/projectStatus';
 
 export { getCurrentUserProfile };
 
@@ -17,7 +18,6 @@ const PROJECT_SERVICE = 'DOCUMENT';
 const COVER_SERVICE = 'THUMBNAIL';
 const MAX_QDN_IDENTIFIER_LENGTH = 60;
 const PROJECT_TYPES = new Set(['own', 'collaboration']);
-const PROJECT_STATUSES = new Set(['idea', 'active', 'paused', 'released']);
 
 const toPlainText = (html = '') =>
   String(html)
@@ -36,9 +36,6 @@ const toQdnText = (value, maxLength) => {
 
 const normalizeProjectType = (value) =>
   PROJECT_TYPES.has(value) ? value : 'own';
-
-const normalizeProjectStatus = (value) =>
-  PROJECT_STATUSES.has(value) ? value : 'idea';
 
 const normalizeDate = (value) => {
   if (!value) return '';
@@ -121,7 +118,8 @@ export const sanitizeProjectPayload = (payload = {}, summary = {}) => {
     identifier,
     title,
     type: normalizeProjectType(payload.type),
-    status: normalizeProjectStatus(payload.status),
+    // The legacy `status` field is migrated here on read and never written back.
+    ...resolveProjectStatuses(payload),
     summary: typeof payload.summary === 'string' ? payload.summary.trim() : '',
     descriptionHtml,
     descriptionText,
@@ -139,7 +137,7 @@ export const sanitizeProjectPayload = (payload = {}, summary = {}) => {
   };
 };
 
-const fetchSummaries = async ({ limit, offset, sortOrder }) =>
+const fetchSummaries = async ({ limit, offset }) =>
   requestQortal({
     action: 'SEARCH_QDN_RESOURCES',
     service: PROJECT_SERVICE,
@@ -148,7 +146,7 @@ const fetchSummaries = async ({ limit, offset, sortOrder }) =>
     prefix: true,
     limit,
     offset,
-    reverse: sortOrder === 'newest',
+    reverse: true,
     includeStatus: true,
     includeMetadata: true,
     excludeBlocked: true,
@@ -200,61 +198,80 @@ export const fetchProjectByIdentifier = async (identifier) => {
   return fetchProjectFromSummary(ownerSummary);
 };
 
+// QDN cannot sort by startDate, so the list loads every owner project once and sorts,
+// filters, and pages in the app. Paging and filter changes reuse the loaded list for a while.
+// DEFAULT: the loaded list is cached for 60 seconds and cleared after publish or edit.
+const PROJECT_LIST_CACHE_MS = 60_000;
+const SCAN_LIMIT = 50;
+let projectListCache = null;
+
+export const clearProjectListCache = () => {
+  projectListCache = null;
+};
+
+const loadAllProjects = async () => {
+  const projects = [];
+  let offset = 0;
+
+  while (true) {
+    const summaries = await fetchSummaries({ limit: SCAN_LIMIT, offset });
+    const pageItems = Array.isArray(summaries) ? summaries : [];
+    if (!pageItems.length) break;
+
+    const loaded = await Promise.all(
+      pageItems.map(async (summaryItem) => {
+        try {
+          return await fetchProjectFromSummary(summaryItem);
+        } catch (error) {
+          console.error('Failed to fetch project metadata', summaryItem?.identifier, error);
+          return null;
+        }
+      }),
+    );
+    projects.push(...loaded.filter(Boolean));
+
+    if (pageItems.length < SCAN_LIMIT) break;
+    offset += pageItems.length;
+  }
+
+  return projects;
+};
+
+const getAllProjects = () => {
+  if (!projectListCache || Date.now() - projectListCache.loadedAt > PROJECT_LIST_CACHE_MS) {
+    const promise = loadAllProjects();
+    projectListCache = { promise, loadedAt: Date.now() };
+    promise.catch(() => {
+      if (projectListCache?.promise === promise) projectListCache = null;
+    });
+  }
+  return projectListCache.promise;
+};
+
 export const fetchProjectPage = async ({
   page = 1,
   pageSize = 9,
   projectType = 'own',
   searchQuery = '',
   sortOrder = 'newest',
-  status = '',
+  releaseStatus = '',
+  developmentStatus = '',
 }) => {
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const normalizedStatus = status.trim().toLowerCase();
   const normalizedType = normalizeProjectType(projectType);
   const offset = Math.max(0, page - 1) * pageSize;
-  const matches = [];
-  let ownerMatchCount = 0;
-  let qdnOffset = 0;
-  let hasMore = true;
-  const scanLimit = 50;
 
-  while (hasMore && matches.length < pageSize + 1) {
-    const summaries = await fetchSummaries({
-      limit: scanLimit,
-      offset: qdnOffset,
-      sortOrder,
-    });
-    const pageItems = Array.isArray(summaries) ? summaries : [];
-    if (!pageItems.length) break;
-
-    for (const summaryItem of pageItems) {
-      try {
-        const project = await fetchProjectFromSummary(summaryItem);
-        if (!project || project.type !== normalizedType) continue;
-
-        const searchable = `${project.title} ${project.summary} ${project.descriptionText} ${project.role} ${project.goals.join(' ')} ${project.roadmap.join(' ')}`.toLowerCase();
-        const matchesQuery = !normalizedQuery || searchable.includes(normalizedQuery);
-        const matchesStatus = !normalizedStatus || project.status === normalizedStatus;
-        if (!matchesQuery || !matchesStatus) continue;
-
-        if (ownerMatchCount >= offset) {
-          matches.push(project);
-        }
-        ownerMatchCount += 1;
-
-        if (matches.length >= pageSize + 1) break;
-      } catch (error) {
-        console.error('Failed to fetch project metadata', summaryItem?.identifier, error);
-      }
-    }
-
-    hasMore = pageItems.length === scanLimit;
-    qdnOffset += pageItems.length;
-  }
+  const matches = (await getAllProjects()).filter((project) => {
+    if (project.type !== normalizedType) return false;
+    if (!matchesProjectFilters(project, { releaseStatus, developmentStatus })) return false;
+    const searchable = `${project.title} ${project.summary} ${project.descriptionText} ${project.role} ${project.goals.join(' ')} ${project.roadmap.join(' ')}`.toLowerCase();
+    return !normalizedQuery || searchable.includes(normalizedQuery);
+  });
+  const sorted = sortProjects(matches, sortOrder);
 
   return {
-    projects: matches.slice(0, pageSize),
-    hasNextPage: matches.length > pageSize,
+    projects: sorted.slice(offset, offset + pageSize),
+    hasNextPage: sorted.length > offset + pageSize,
   };
 };
 
@@ -313,7 +330,8 @@ export const publishProject = async ({ form, authorName, authorAddress }) => {
       identifier,
       title: form.title,
       type: form.type,
-      status: form.status,
+      releaseStatus: form.releaseStatus,
+      developmentStatus: form.developmentStatus,
       summary: form.summary,
       descriptionHtml,
       descriptionText: toPlainText(descriptionHtml),
@@ -343,6 +361,7 @@ export const publishProject = async ({ form, authorName, authorAddress }) => {
     description: toQdnText(payload.summary || payload.descriptionText, 240) || 'Project',
   });
 
+  clearProjectListCache();
   return payload;
 };
 
@@ -372,7 +391,8 @@ export const updateProject = async ({ project, form, authorName }) => {
       ...project,
       title: form.title,
       type: form.type,
-      status: form.status,
+      releaseStatus: form.releaseStatus,
+      developmentStatus: form.developmentStatus,
       summary: form.summary,
       descriptionHtml,
       descriptionText: toPlainText(descriptionHtml),
@@ -400,5 +420,6 @@ export const updateProject = async ({ project, form, authorName }) => {
       toQdnText(updatedProject.summary || updatedProject.descriptionText, 240) || 'Project',
   });
 
+  clearProjectListCache();
   return updatedProject;
 };

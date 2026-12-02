@@ -13,7 +13,8 @@ export const useProjects = (projectType) => {
   const [page, setPage] = useState(1);
   const [sortOrder, setSortOrder] = useState('newest');
   const [searchQuery, setSearchQuery] = useState('');
-  const [status, setStatus] = useState('');
+  const [releaseStatus, setReleaseStatus] = useState('');
+  const [developmentStatus, setDevelopmentStatus] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [error, setError] = useState('');
@@ -30,7 +31,8 @@ export const useProjects = (projectType) => {
         projectType,
         searchQuery,
         sortOrder,
-        status,
+        releaseStatus,
+        developmentStatus,
       });
       setProjects(result.projects);
       setHasNextPage(result.hasNextPage);
@@ -41,7 +43,7 @@ export const useProjects = (projectType) => {
     } finally {
       setIsLoading(false);
     }
-  }, [page, projectType, searchQuery, sortOrder, status]);
+  }, [page, projectType, searchQuery, sortOrder, releaseStatus, developmentStatus]);
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -61,7 +63,7 @@ export const useProjects = (projectType) => {
 
   useEffect(() => {
     setPage(1);
-  }, [projectType, searchQuery, sortOrder, status]);
+  }, [projectType, searchQuery, sortOrder, releaseStatus, developmentStatus]);
 
   const publishNewProject = useCallback(
     async (form) => {
@@ -76,16 +78,18 @@ export const useProjects = (projectType) => {
           authorName: profile.name,
           authorAddress: profile.address,
         });
-        setProjects((current) => [savedProject, ...current].slice(0, PAGE_SIZE));
+        // Reload so the new project lands in its sorted position.
+        await loadProjects();
         return savedProject;
       } finally {
         setIsPublishing(false);
       }
     },
-    [profile.address, profile.name, projectType],
+    [loadProjects, profile.address, profile.name, projectType],
   );
 
   return {
+    developmentStatus,
     error,
     hasNextPage,
     isLoading,
@@ -95,12 +99,13 @@ export const useProjects = (projectType) => {
     profile,
     projects,
     publishNewProject,
+    releaseStatus,
     searchQuery,
     setPage,
+    setDevelopmentStatus,
+    setReleaseStatus,
     setSearchQuery,
     setSortOrder,
-    setStatus,
     sortOrder,
-    status,
   };
 };
