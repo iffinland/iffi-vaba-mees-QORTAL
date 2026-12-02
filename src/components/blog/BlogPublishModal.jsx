@@ -1,7 +1,10 @@
 import { validateCoverFile } from '../../utils/thumbnailImage';
 import { useEffect, useMemo, useState } from 'react';
 import { FaTimes } from 'react-icons/fa';
+import CrossPublishPanel from '../common/CrossPublishPanel';
 import RichTextEditor from '../common/RichTextEditor';
+import { estimateCrossPublishLink, previewCrossPublish } from '../../services/crossPublishService';
+import { crossPublishProblem, emptyCrossPublishSelections, hasCrossPublishSelection } from '../../utils/crossPublish/plan';
 import styles from './BlogPublishModal.module.css';
 
 const initialForm = {
@@ -13,6 +16,8 @@ const initialForm = {
   tags: '',
   publishedDate: '',
   coverFile: null,
+  crossPublish: emptyCrossPublishSelections(),
+  quitterText: '',
 };
 
 const toEditForm = (post) => ({
@@ -24,6 +29,8 @@ const toEditForm = (post) => ({
   tags: (post?.tags || []).join(', '),
   publishedDate: post?.publishedDate || '',
   coverFile: null,
+  crossPublish: emptyCrossPublishSelections(),
+  quitterText: '',
 });
 
 const stripHtml = (html = '') =>
@@ -34,6 +41,7 @@ const stripHtml = (html = '') =>
 
 function BlogPublishModal({
   categories,
+  crossPublishName = '',
   editPost,
   isOpen,
   isPublishing,
@@ -43,6 +51,7 @@ function BlogPublishModal({
   const [form, setForm] = useState(initialForm);
   const [error, setError] = useState('');
   const isEditMode = Boolean(editPost);
+  const crossPublishLink = estimateCrossPublishLink('blog', editPost?.identifier);
 
   const categoryOptions = useMemo(
     () => Array.from(new Set(categories.filter(Boolean))),
@@ -78,10 +87,22 @@ function BlogPublishModal({
       return;
     }
 
+    const crossPublish = crossPublishName ? form.crossPublish : emptyCrossPublishSelections();
+    if (hasCrossPublishSelection(crossPublish)) {
+      const problem = crossPublishProblem({
+        kind: 'blog', selections: crossPublish, quitterText: form.quitterText, link: crossPublishLink,
+      });
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+
     try {
       if (form.coverFile) validateCoverFile(form.coverFile);
       await onPublish({
         ...form,
+        crossPublish,
         category: form.newCategory.trim() || form.category,
       });
       if (!isEditMode) {
@@ -194,6 +215,28 @@ function BlogPublishModal({
               placeholder="Write your blog post"
             />
           </div>
+
+          {crossPublishName && (
+            <CrossPublishPanel
+              kind="blog"
+              title={form.title}
+              selections={form.crossPublish}
+              quitterText={form.quitterText}
+              link={crossPublishLink}
+              disabled={isPublishing}
+              onChange={({ selections, quitterText }) => setForm((current) => ({
+                ...current,
+                ...(selections ? { crossPublish: selections } : {}),
+                ...(quitterText !== undefined ? { quitterText } : {}),
+              }))}
+              onPreview={() => previewCrossPublish({
+                kind: 'blog',
+                item: { identifier: editPost?.identifier || 'new-post-identifier-assigned-at-publish', title: form.title },
+                form,
+                authorName: crossPublishName,
+              })}
+            />
+          )}
 
           {error && <p className={styles.error}>{error}</p>}
 

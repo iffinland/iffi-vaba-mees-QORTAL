@@ -1,0 +1,99 @@
+.panel {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.panel legend {
+  padding: 0 0.35rem;
+  font-weight: 800;
+  color: #333;
+}
+
+/* Scoped under .panel so the host form's `label` and `input` rules do not override the layout. */
+.panel .checkRow {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.6rem;
+  color: #333;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.panel .checkRow input {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.hint {
+  margin: 0;
+  color: #666;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.over {
+  margin: 0;
+  color: #b71c1c;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.panel .textLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-weight: 800;
+  color: #333;
+}
+
+.panel .textLabel textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+  font-weight: 500;
+  resize: vertical;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.previewButton {
+  align-self: flex-start;
+  border: none;
+  border-radius: 999px;
+  padding: 0.6rem 1.1rem;
+  background: #eee;
+  color: #333;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.previewJson {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: #1e1e1e;
+  color: #e8e8e8;
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

@@ -6,6 +6,7 @@ import {
   publishBlogPost,
 } from '../services/blogService';
 import { fetchBlogLikeCount, publishBlogLike } from '../services/blogEngagementService';
+import { crossPublishItem, describeCrossPublishResult } from '../services/crossPublishService';
 
 const PAGE_SIZE = 9;
 
@@ -110,7 +111,11 @@ export const useBlogPosts = () => {
               : [...current, savedPost.category].sort((a, b) => a.localeCompare(b)),
           );
         }
-        return savedPost;
+        // Runs while isPublishing is still true, so the form cannot be submitted twice.
+        const crossPublishResult = await crossPublishItem({
+          kind: 'blog', item: savedPost, form, authorName: profile.name,
+        });
+        return { ...savedPost, crossPublishMessage: describeCrossPublishResult(crossPublishResult) };
       } finally {
         setIsPublishing(false);
       }

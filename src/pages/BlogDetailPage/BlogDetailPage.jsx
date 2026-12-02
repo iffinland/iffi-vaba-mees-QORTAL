@@ -13,6 +13,7 @@ import {
   updateBlogPost,
 } from '../../services/blogService';
 import { fetchBlogLikeCount, publishBlogLike } from '../../services/blogEngagementService';
+import { crossPublishItem, describeCrossPublishResult } from '../../services/crossPublishService';
 import { isOwnerName } from '../../utils/siteConfig';
 import { copyTextToClipboard } from '../../utils/videoLinks';
 import styles from './BlogDetailPage.module.css';
@@ -138,6 +139,10 @@ function BlogDetailPage() {
         authorName: profile.name,
       });
       setPost(updatedPost);
+      const crossPublishResult = await crossPublishItem({
+        kind: 'blog', item: updatedPost, form, authorName: profile.name,
+      });
+      const crossPublishMessage = describeCrossPublishResult(crossPublishResult);
       if (updatedPost.category) {
         setCategories((current) =>
           current.includes(updatedPost.category)
@@ -146,7 +151,7 @@ function BlogDetailPage() {
         );
       }
       setIsEditOpen(false);
-      notify('Blog post updated.');
+      notify(['Blog post updated.', crossPublishMessage].filter(Boolean).join(' '));
       return updatedPost;
     } catch (err) {
       setError(err?.message || 'Unable to update blog post.');
@@ -280,6 +285,7 @@ function BlogDetailPage() {
 
       <BlogPublishModal
         categories={categories}
+        crossPublishName={canEditPost ? profile.name : ''}
         editPost={post}
         isOpen={canEditPost && isEditOpen}
         isPublishing={isSaving}
