@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FaEdit, FaReply, FaTimes } from 'react-icons/fa';
+import { isCommentPublisher } from '../../utils/commentOwnership';
 import RichTextContent from '../common/RichTextContent';
 import RichTextEditor from '../common/RichTextEditor';
 import styles from './VideoCommentsModal.module.css';
@@ -92,11 +93,8 @@ function VideoCommentsModal({
     }
   };
 
-  const canEditComment = (comment) =>
-    Boolean(
-      profile?.address &&
-        (comment.authorAddress === profile.address || comment.authorName === profile.name),
-    );
+  // Only the QDN publisher may edit; payload author fields are not trusted.
+  const canEditComment = (comment) => isCommentPublisher(comment, profile);
 
   const renderEditedTimestamp = (comment) => {
     if (!comment.updated || !comment.created || comment.updated <= comment.created) {
@@ -134,13 +132,13 @@ function VideoCommentsModal({
           {groups.map(({ comment, replies }) => (
             <div key={comment.id} className={styles.comment}>
               <div className={styles.commentHeader}>
-                <strong>{comment.authorName}</strong>
+                <strong>{comment.publisherName}</strong>
                 <div className={styles.timestamps}>
                   <span>{formatDate(comment.created)}</span>
                   {renderEditedTimestamp(comment)}
                 </div>
               </div>
-              {editDrafts[comment.id] !== undefined ? (
+              {canEditComment(comment) && editDrafts[comment.id] !== undefined ? (
                 <div className={styles.replyEditor}>
                   <RichTextEditor
                     value={editDrafts[comment.id]}
@@ -227,13 +225,13 @@ function VideoCommentsModal({
                   {replies.map((reply) => (
                     <div key={reply.id} className={styles.reply}>
                       <div className={styles.commentHeader}>
-                        <strong>{reply.authorName}</strong>
+                        <strong>{reply.publisherName}</strong>
                         <div className={styles.timestamps}>
                           <span>{formatDate(reply.created)}</span>
                           {renderEditedTimestamp(reply)}
                         </div>
                       </div>
-                      {editDrafts[reply.id] !== undefined ? (
+                      {canEditComment(reply) && editDrafts[reply.id] !== undefined ? (
                         <div className={styles.replyEditor}>
                           <RichTextEditor
                             value={editDrafts[reply.id]}

@@ -4,6 +4,7 @@ import {
   requestQortal,
   sanitizeIdentifierSegment,
 } from '../utils/qortalClient';
+import { toStoredComment } from '../utils/commentOwnership';
 
 const COMMENT_PREFIX = 'ivm_bc_';
 const LIKE_PREFIX = 'ivm_bl_';
@@ -61,6 +62,8 @@ export const fetchBlogComments = async (postId, limit = 50) => {
             postId,
             parentId: payload.parentId || '',
             authorName: payload.authorName || summary.name || 'Unknown',
+            // Trusted: QDN sets the resource name from the signing account.
+            publisherName: typeof summary.name === 'string' ? summary.name : '',
             authorAddress: payload.authorAddress || '',
             messageHtml: payload.messageHtml || '',
             messageText: payload.messageText || '',
@@ -119,7 +122,7 @@ export const publishBlogComment = async ({
     description: messageText.slice(0, 4000),
   });
 
-  return payload;
+  return { ...payload, publisherName: authorName };
 };
 
 export const updateBlogComment = async ({
@@ -131,7 +134,7 @@ export const updateBlogComment = async ({
   messageText,
 }) => {
   const payload = {
-    ...comment,
+    ...toStoredComment(comment),
     authorName,
     authorAddress,
     messageHtml,
@@ -150,7 +153,7 @@ export const updateBlogComment = async ({
     description: messageText.slice(0, 4000),
   });
 
-  return payload;
+  return { ...payload, publisherName: authorName };
 };
 
 export const fetchBlogLikeCount = async (postId) => {

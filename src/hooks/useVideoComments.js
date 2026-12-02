@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { isCommentPublisher } from '../utils/commentOwnership';
 import {
   fetchVideoComments,
   publishVideoComment,
@@ -107,9 +108,7 @@ export const useVideoComments = ({ profile, notify }) => {
         return false;
       }
 
-      const isAuthor =
-        comment.authorAddress === profile.address || comment.authorName === profile.name;
-      if (!isAuthor) {
+      if (!isCommentPublisher(comment, profile)) {
         setError('Only the comment author can edit this comment.');
         return false;
       }
