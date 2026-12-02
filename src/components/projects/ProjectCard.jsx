@@ -1,12 +1,6 @@
 import { FaExternalLinkAlt } from 'react-icons/fa';
+import { getDevelopmentStatusLabel, getReleaseStatusLabel } from '../../utils/projectStatus';
 import styles from './ProjectCard.module.css';
-
-const statusLabels = {
-  idea: 'Idea',
-  active: 'Active',
-  paused: 'Paused',
-  released: 'Released',
-};
 
 const truncate = (value = '', max = 220) => {
   if (value.length <= max) return value;
@@ -35,9 +29,14 @@ function ProjectCard({ onOpenDetail, project }) {
         ) : (
           <div className={styles.coverPlaceholder}>Project</div>
         )}
-        <span className={`${styles.status} ${styles[project.status] || ''}`}>
-          {statusLabels[project.status] || project.status}
-        </span>
+        <div className={styles.statuses}>
+          <span className={`${styles.status} ${styles[`release_${project.releaseStatus}`] || ''}`}>
+            {getReleaseStatusLabel(project.releaseStatus)}
+          </span>
+          <span className={`${styles.status} ${styles[`dev_${project.developmentStatus}`] || ''}`}>
+            {getDevelopmentStatusLabel(project.developmentStatus)}
+          </span>
+        </div>
       </div>
 
       <div className={styles.body}>

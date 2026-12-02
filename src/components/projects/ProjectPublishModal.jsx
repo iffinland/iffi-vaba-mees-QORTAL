@@ -2,12 +2,14 @@ import { validateCoverFile } from '../../utils/thumbnailImage';
 import { useEffect, useState } from 'react';
 import { FaTimes, FaTrash } from 'react-icons/fa';
 import RichTextEditor from '../common/RichTextEditor';
+import { DEVELOPMENT_STATUSES, RELEASE_STATUSES } from '../../utils/projectStatus';
 import styles from './ProjectPublishModal.module.css';
 
 const initialForm = {
   title: '',
   type: 'own',
-  status: 'idea',
+  releaseStatus: 'idea',
+  developmentStatus: 'paused',
   summary: '',
   descriptionHtml: '',
   role: '',
@@ -21,7 +23,8 @@ const initialForm = {
 const toEditForm = (project) => ({
   title: project?.title || '',
   type: project?.type || 'own',
-  status: project?.status || 'idea',
+  releaseStatus: project?.releaseStatus || 'idea',
+  developmentStatus: project?.developmentStatus || 'paused',
   summary: project?.summary || '',
   descriptionHtml: project?.descriptionHtml || '',
   role: project?.role || '',
@@ -128,23 +131,34 @@ function ProjectPublishModal({
         </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
+          <label>
+            Title
+            <input
+              type="text"
+              value={form.title}
+              onChange={(event) => updateField('title', event.target.value)}
+              placeholder="Project title"
+            />
+          </label>
+
           <div className={styles.grid}>
             <label>
-              Title
-              <input
-                type="text"
-                value={form.title}
-                onChange={(event) => updateField('title', event.target.value)}
-                placeholder="Project title"
-              />
+              Release status
+              <select value={form.releaseStatus} onChange={(event) => updateField('releaseStatus', event.target.value)}>
+                {RELEASE_STATUSES.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
             </label>
             <label>
-              Status
-              <select value={form.status} onChange={(event) => updateField('status', event.target.value)}>
-                <option value="idea">Idea</option>
-                <option value="active">Active</option>
-                <option value="paused">Paused</option>
-                <option value="released">Released</option>
+              Development status
+              <select
+                value={form.developmentStatus}
+                onChange={(event) => updateField('developmentStatus', event.target.value)}
+              >
+                {DEVELOPMENT_STATUSES.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
               </select>
             </label>
           </div>

@@ -8,15 +8,9 @@ import {
   getCurrentUserProfile,
   updateProject,
 } from '../../services/projectService';
+import { getDevelopmentStatusLabel, getReleaseStatusLabel } from '../../utils/projectStatus';
 import { isOwnerName } from '../../utils/siteConfig';
 import styles from './ProjectDetailPage.module.css';
-
-const statusLabels = {
-  idea: 'Idea',
-  active: 'Active',
-  paused: 'Paused',
-  released: 'Released',
-};
 
 const typeLabels = {
   own: 'Own project',
@@ -139,7 +133,8 @@ function ProjectDetailPage() {
           <div>
             <div className={styles.meta}>
               <span>{typeLabels[project.type]}</span>
-              <span>{statusLabels[project.status] || project.status}</span>
+              <span>Release: {getReleaseStatusLabel(project.releaseStatus)}</span>
+              <span>Development: {getDevelopmentStatusLabel(project.developmentStatus)}</span>
               {project.startDate && <span>{formatDate(project.startDate)}</span>}
             </div>
             <h1>{project.title || 'Untitled project'}</h1>

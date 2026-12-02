@@ -4,6 +4,7 @@ import { FaPlus, FaSearch } from 'react-icons/fa';
 import ProjectCard from '../../components/projects/ProjectCard';
 import ProjectPublishModal from '../../components/projects/ProjectPublishModal';
 import { useProjects } from '../../hooks/useProjects';
+import { DEVELOPMENT_STATUSES, PROJECT_SORT_OPTIONS, RELEASE_STATUSES } from '../../utils/projectStatus';
 import { isOwnerName } from '../../utils/siteConfig';
 import styles from './ProjectListPage.module.css';
 
@@ -28,6 +29,7 @@ function ProjectListPage() {
   const [isPublishOpen, setIsPublishOpen] = useState(false);
   const [toast, setToast] = useState('');
   const {
+    developmentStatus,
     error,
     hasNextPage,
     isLoading,
@@ -36,13 +38,14 @@ function ProjectListPage() {
     profile,
     projects,
     publishNewProject,
+    releaseStatus,
     searchQuery,
     setPage,
+    setDevelopmentStatus,
+    setReleaseStatus,
     setSearchQuery,
     setSortOrder,
-    setStatus,
     sortOrder,
-    status,
   } = useProjects(normalizedType);
 
   const config = useMemo(() => typeConfig[normalizedType], [normalizedType]);
@@ -95,19 +98,29 @@ function ProjectListPage() {
         <label className={styles.sortBox}>
           Sort
           <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
+            {PROJECT_SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
           </select>
         </label>
 
         <label className={styles.sortBox}>
-          Status
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">All statuses</option>
-            <option value="idea">Idea</option>
-            <option value="active">Active</option>
-            <option value="paused">Paused</option>
-            <option value="released">Released</option>
+          Release
+          <select value={releaseStatus} onChange={(event) => setReleaseStatus(event.target.value)}>
+            <option value="">All release statuses</option>
+            {RELEASE_STATUSES.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className={styles.sortBox}>
+          Development
+          <select value={developmentStatus} onChange={(event) => setDevelopmentStatus(event.target.value)}>
+            <option value="">All development statuses</option>
+            {DEVELOPMENT_STATUSES.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
           </select>
         </label>
       </div>
