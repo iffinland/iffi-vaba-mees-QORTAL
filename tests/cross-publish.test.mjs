@@ -132,7 +132,7 @@ let server;
 let service;
 
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
+  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
   service = await server.ssrLoadModule('/src/services/crossPublishService.js');
 });
 

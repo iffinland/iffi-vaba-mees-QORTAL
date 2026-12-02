@@ -9,7 +9,7 @@ let readFailure;
 let publishFailure;
 
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
+  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
   galleryService = await server.ssrLoadModule('/src/services/galleryService.js');
   // Browser file/canvas APIs and the wallet bridge are simulated; no live publishes.
   globalThis.FileReader = class {
