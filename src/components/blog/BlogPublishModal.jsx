@@ -91,6 +91,7 @@ function BlogPublishModal({
     if (hasCrossPublishSelection(crossPublish)) {
       const problem = crossPublishProblem({
         kind: 'blog', selections: crossPublish, quitterText: form.quitterText, link: crossPublishLink,
+        subwire: { title: form.title },
       });
       if (problem) {
         setError(problem);
@@ -231,7 +232,12 @@ function BlogPublishModal({
               }))}
               onPreview={() => previewCrossPublish({
                 kind: 'blog',
-                item: { identifier: editPost?.identifier || 'new-post-identifier-assigned-at-publish', title: form.title },
+                item: {
+                  identifier: editPost?.identifier || 'new-post-identifier-assigned-at-publish',
+                  title: form.title,
+                  contentHtml: form.contentHtml,
+                  created: editPost?.created,
+                },
                 form,
                 authorName: crossPublishName,
               })}

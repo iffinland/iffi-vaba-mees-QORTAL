@@ -1,18 +1,24 @@
 import { useId, useState } from 'react';
-import { CROSS_PUBLISH_DESTINATIONS } from '../../utils/crossPublish/plan';
+import { CROSS_PUBLISH_DESTINATIONS, CROSS_PUBLISH_LABELS, hasCrossPublishSelection } from '../../utils/crossPublish/plan';
 import { defaultQuitterTemplate, fillQuitterTemplate, QUITTER_LINK_PLACEHOLDER, QUITTER_TEXT_LIMIT } from '../../utils/crossPublish/quitter';
 import styles from './CrossPublishPanel.module.css';
 
 const DESCRIPTIONS = {
   qtube: 'List this video on Q-Tube. Q-Tube gets a metadata entry that points at the video already '
     + 'uploaded here, so the video is not uploaded twice. The chosen thumbnail is used as the cover.',
+  subwire: {
+    video: 'Publish this video on Subwire as an episode that plays the video already uploaded here. '
+      + 'The chosen thumbnail is the cover; without one a title card is generated.',
+    blog: 'Publish this post on Subwire: as an episode when it contains a video attachment, otherwise '
+      + 'as an essay. The featured image is the cover; without one a title card is generated.',
+  },
   quitter: 'Post one short public announcement on Quitter (also shown in TorQ) that links here. '
     + 'It is posted once and not repeated when you edit.',
 };
 
 // Owner-only, opt-in cross-publish choices shown inside a publish form.
 function CrossPublishPanel({
-  kind, title, selections, quitterText, link, qtubeUnavailable = '', disabled, onChange, onPreview,
+  kind, title, selections, quitterText, link, unavailable = {}, disabled, onChange, onPreview,
 }) {
   const id = useId();
   const [preview, setPreview] = useState(null);
@@ -49,23 +55,24 @@ function CrossPublishPanel({
       <p className={styles.hint}>Optional. Nothing is posted to another app unless you tick it here.</p>
 
       {destinations.map((destination) => {
-        const unavailable = destination === 'qtube' ? qtubeUnavailable : '';
+        const reason = unavailable[destination] || '';
+        const description = DESCRIPTIONS[destination];
         return (
           <div key={destination}>
             <label className={styles.checkRow}>
               <input
                 type="checkbox"
-                checked={Boolean(selections[destination]) && !unavailable}
-                disabled={Boolean(unavailable)}
+                checked={Boolean(selections[destination]) && !reason}
+                disabled={Boolean(reason)}
                 onChange={(event) => toggle(destination, event.target.checked)}
               />
               <span>
-                <strong>{destination === 'qtube' ? 'Q-Tube' : 'Quitter'}</strong>
+                <strong>{CROSS_PUBLISH_LABELS[destination]}</strong>
                 {' '}
-                {DESCRIPTIONS[destination]}
+                {typeof description === 'string' ? description : description[kind]}
               </span>
             </label>
-            {unavailable && <p className={styles.hint}>{unavailable}</p>}
+            {reason && <p className={styles.hint}>{reason}</p>}
           </div>
         );
       })}
@@ -86,7 +93,7 @@ function CrossPublishPanel({
         </label>
       )}
 
-      {(selections.qtube || selections.quitter) && onPreview && (
+      {hasCrossPublishSelection(selections) && onPreview && (
         <div className={styles.preview}>
           <button type="button" className={styles.previewButton} onClick={showPreview} disabled={isPreviewing}>
             {isPreviewing ? 'Building preview...' : 'Preview cross-publish payloads'}

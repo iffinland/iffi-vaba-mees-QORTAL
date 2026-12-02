@@ -1,4 +1,4 @@
-import { renderCoverBase64 } from '../utils/thumbnailImage';
+import { renderCoverBase64Once, VIDEO_THUMBNAIL_MAX_DIMENSION } from '../utils/thumbnailImage';
 import { publishRichText } from './richTextAttachmentService';
 import {
   createShortId,
@@ -311,7 +311,7 @@ const publishVideoThumbnail = async ({ file, identifier, authorName, title }) =>
     };
   }
 
-  const data64 = await renderCoverBase64(file, 1280);
+  const data64 = await renderCoverBase64Once(file, VIDEO_THUMBNAIL_MAX_DIMENSION);
 
   const thumbnailResponse = await requestQortal({
     action: 'PUBLISH_QDN_RESOURCE',
