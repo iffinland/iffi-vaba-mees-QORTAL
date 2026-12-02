@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FaEdit, FaReply } from 'react-icons/fa';
+import RichTextContent from './RichTextContent';
 import RichTextEditor from './RichTextEditor';
 import styles from './InlineComments.module.css';
 
@@ -151,7 +152,7 @@ function InlineComments({
                 </div>
               </div>
             ) : (
-              <div className={styles.commentBody} dangerouslySetInnerHTML={{ __html: comment.messageHtml }} />
+              <RichTextContent className={styles.commentBody} html={comment.messageHtml} />
             )}
 
             <div className={styles.commentActions}>
@@ -209,7 +210,7 @@ function InlineComments({
                         {renderEditedTimestamp(reply)}
                       </div>
                     </div>
-                    <div className={styles.commentBody} dangerouslySetInnerHTML={{ __html: reply.messageHtml }} />
+                    <RichTextContent className={styles.commentBody} html={reply.messageHtml} />
                   </div>
                 ))}
               </div>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FaEdit, FaReply, FaTimes } from 'react-icons/fa';
+import RichTextContent from '../common/RichTextContent';
 import RichTextEditor from '../common/RichTextEditor';
 import styles from './VideoCommentsModal.module.css';
 
@@ -170,7 +171,7 @@ function VideoCommentsModal({
                   </div>
                 </div>
               ) : (
-                <div className={styles.commentBody} dangerouslySetInnerHTML={{ __html: comment.messageHtml }} />
+                <RichTextContent className={styles.commentBody} html={comment.messageHtml} />
               )}
               <div className={styles.commentActions}>
                 <button
@@ -263,7 +264,7 @@ function VideoCommentsModal({
                           </div>
                         </div>
                       ) : (
-                        <div dangerouslySetInnerHTML={{ __html: reply.messageHtml }} />
+                        <RichTextContent html={reply.messageHtml} />
                       )}
                       {canEditComment(reply) && editDrafts[reply.id] === undefined && (
                         <div className={styles.commentActions}>
