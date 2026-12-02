@@ -68,7 +68,8 @@ function VideoPublishModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setForm(editVideo ? toEditForm(editVideo) : initialForm);
+    // Start from the defaults so every field has a defined value and every input stays controlled.
+    setForm({ ...initialForm, ...(editVideo ? toEditForm(editVideo) : {}) });
     setError('');
   }, [editVideo, isOpen]);
 
@@ -206,8 +207,10 @@ function VideoPublishModal({
             QDN video link.
           </p>
 
+          {/* Separate keys: the text and file inputs share a position, and React must not reuse one
+              element for both, or it switches between controlled and uncontrolled. */}
           {form.sourceType === 'upload' ? (
-            <label>
+            <label key="video-file">
               Video file
               <input
                 type="file"
@@ -221,11 +224,11 @@ function VideoPublishModal({
               )}
             </label>
           ) : (
-            <label>
+            <label key="video-link">
               {form.sourceType === 'bridge' ? 'Qortal video bridge QDN URI' : 'Video link'}
               <input
                 type="text"
-                value={form.sourceUrl}
+                value={form.sourceUrl ?? ''}
                 onChange={(event) => updateField('sourceUrl', event.target.value)}
                 placeholder={
                   form.sourceType === 'bridge'
