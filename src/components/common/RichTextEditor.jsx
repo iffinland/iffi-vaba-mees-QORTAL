@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { FaBold, FaHighlighter, FaItalic, FaLink, FaListOl, FaListUl, FaPaperclip, FaSmile, FaTint } from 'react-icons/fa';
 import { validateAttachmentFile } from '../../services/richTextAttachmentService';
 import { sanitizeHtml } from '../../utils/htmlSanitizer';
+import { buildLinkHtml } from '../../utils/richTextLinks';
 import {
   ATTACHMENT_ACCEPT, ATTACHMENT_SELECTOR, cleanAttachmentElement, getAttachmentKind, MAX_ATTACHMENTS,
 } from '../../utils/richTextAttachments';
+import LinkDialog from './LinkDialog';
 import styles from './RichTextEditor.module.css';
 
 const commands = [
@@ -32,6 +34,7 @@ function RichTextEditor({ value, onChange, placeholder = 'Write here...', enhanc
   const filesRef = useRef(new Map());
   const [panel, setPanel] = useState('');
   const [attachmentError, setAttachmentError] = useState('');
+  const [linkDraft, setLinkDraft] = useState(null);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -82,9 +85,24 @@ function RichTextEditor({ value, onChange, placeholder = 'Write here...', enhanc
   };
 
   const addLink = () => {
-    if (enhanced) rememberSelection();
-    const url = window.prompt('Paste a link');
-    if (url) runCommand('createLink', url);
+    if (disabled) return;
+    rememberSelection();
+    const range = selectionRef.current;
+    const text = range && editorRef.current.contains(range.commonAncestorContainer) ? range.toString() : '';
+    setLinkDraft({ text });
+  };
+
+  const closeLinkDialog = () => {
+    setLinkDraft(null);
+    restoreSelection();
+  };
+
+  const insertLink = (link) => {
+    setLinkDraft(null);
+    restoreSelection();
+    document.execCommand('insertHTML', false, buildLinkHtml(link));
+    rememberSelection();
+    emit();
   };
 
   const insertFiles = (event) => {
@@ -207,6 +225,7 @@ function RichTextEditor({ value, onChange, placeholder = 'Write here...', enhanc
         tabIndex={0}
       />
       {enhanced && attachmentError && <p className={styles.attachmentError} role="alert">{attachmentError}</p>}
+      {linkDraft && <LinkDialog initialText={linkDraft.text} onSubmit={insertLink} onCancel={closeLinkDialog} />}
     </div>
   );
 }
